@@ -77,8 +77,12 @@ including after upgrading Money4Band. A conflict names the app and the saved
 stack or instance and links to the provider terms when available. Unknown
 proxy policy still requires checking the provider's rules.
 
-1. Disable the listed apps in the affected proxy configurations, or choose
-   a direct connection explicitly if the provider permits your network.
+1. For the main stack, open **Setup Apps** and disable the listed apps, or
+   choose a direct connection if the provider permits your network. For a
+   saved proxy instance, run
+   `m4b --config-dir m4b_proxy_instances/<instance> config edit` and set
+   `apps.<app>.enabled` to `false` for each listed app. Use the lowercase
+   app key, such as `honeygain`.
 2. Run `m4b generate` and include affected proxy instances when prompted.
 3. Run `m4b stack preflight` again, then start or restart the stack.
 
