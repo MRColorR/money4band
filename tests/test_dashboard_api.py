@@ -76,8 +76,14 @@ class TestDashboardAPI:
 
     def test_container_action_start(self, client):
         with mock.patch("money4band.api.server._run_docker") as m:
-            m.return_value = mock.Mock(returncode=0)
+            m.side_effect = [
+                mock.Mock(
+                    returncode=0, stdout='{"id":"container-id","mode":"default"}'
+                ),
+                mock.Mock(returncode=0),
+            ]
             resp = client.post("/api/action/my_container/start")
+        m.assert_awaited_with("start", "container-id")
         assert resp.status_code == 200
         assert resp.json()["action"] == "start"
 

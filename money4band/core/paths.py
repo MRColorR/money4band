@@ -65,7 +65,7 @@ def _is_writable(path: Path) -> bool:
         return False
 
 
-def get_m4b_data_dir() -> Path:
+def get_m4b_data_dir(*, create: bool = True) -> Path:
     """Return the resolved M4B data directory, creating it if needed.
 
     See module docstring for precedence rules.
@@ -73,7 +73,8 @@ def get_m4b_data_dir() -> Path:
     env = os.environ.get("M4B_DATA_DIR")
     if env:
         path = Path(env).expanduser()
-        path.mkdir(parents=True, exist_ok=True)
+        if create:
+            path.mkdir(parents=True, exist_ok=True)
         return path
 
     install_data = _install_dir() / _DATA_SUBDIR
@@ -93,7 +94,7 @@ def get_m4b_data_dir() -> Path:
             )
         return _LEGACY_DATA_DIR
 
-    if _is_writable(install_data):
+    if not create or _is_writable(install_data):
         return install_data
 
     _LEGACY_DATA_DIR.mkdir(parents=True, exist_ok=True)

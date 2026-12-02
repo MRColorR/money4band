@@ -96,6 +96,22 @@ m4b profile delete gaming-rig
 
 ## Stack Operations
 
+### `stack preflight`
+
+Check the current app configuration and saved Compose stacks, including
+multi-proxy instances, for recorded proxy restrictions. This check uses
+the installed catalog and any local catalog cache. It runs offline and
+leaves deployment files and containers untouched.
+
+```bash
+m4b stack preflight
+```
+
+The command exits with status `1` when it finds a conflict or cannot
+read the deployment. The message names the affected app or instance
+and links to provider terms when the catalog has them. See
+[Resolving a proxy conflict](proxy-setup.md#resolving-a-proxy-conflict).
+
 ### `stack start`
 Start the Docker Compose stack.
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 from colorama import Fore, Style, just_fix_windows_console
@@ -11,6 +12,12 @@ from money4band.core.dumper import write_json
 from money4band.core.loader import load_json_config
 from money4band.docker.generator import assemble_docker_compose, generate_env_file
 from money4band.docker.helper import get_active_profiles
+from money4band.docker.preflight import (
+    check_config_proxy_policy,
+    check_instance_config,
+    check_saved_stacks,
+    load_deployment_catalog,
+)
 from money4band.docker.start import start_all_stacks
 from money4band.docker.stop import stop_all_stacks
 from money4band.network.networker import validate_proxy_list
@@ -27,8 +34,8 @@ def toggle_install_limits(
     """Toggle the enforce_install_limits flag in user-config.json.
 
     When enabled, proxy setup respects the per-app install_limit values.
-    When disabled, all apps are allowed on every proxy instance regardless
-    of the limits defined in the catalog.
+    When disabled, per-app installation counts are still bypassed, but the
+    catalog's separate proxy routing restrictions are enforced.
     """
     user_config = load_json_config(user_config_path)
     settings = user_config.setdefault("settings", {})
@@ -135,6 +142,34 @@ def update_multiproxy_instances(
             print("Operation canceled.")
             return
 
+    try:
+        user_config = load_json_config(user_config_path)
+        app_config = load_deployment_catalog(
+            app_config_path, user_config_path, offline=False
+        )
+        check_config_proxy_policy(
+            app_config, user_config, instance="main stack", force_proxy=True
+        )
+        root = Path(instances_dir)
+        targets: set[str] = set()
+        if root.is_dir():
+            for directory in sorted(root.iterdir()):
+                if len(targets) >= len(proxies) - 1:
+                    break
+                if check_instance_config(app_config, directory, force_proxy=True):
+                    targets.add(directory.name)
+        profiles = tuple(get_active_profiles(user_config, app_config))
+        check_saved_stacks(
+            app_config,
+            main_compose=None,
+            instances_dir=instances_dir,
+            profiles=tuple(dict.fromkeys((*profiles, "proxy"))),
+            excluded_instances=targets,
+        )
+    except (ValueError, OSError) as exc:
+        print(f"{Fore.RED}Proxies were not changed: {exc}{Style.RESET_ALL}")
+        return
+
     if not stop_all_stacks(instances_dir=instances_dir, skip_questions=True):
         print(
             f"{Fore.RED}Could not stop all stacks. Proxies were not changed.{Style.RESET_ALL}"
@@ -142,7 +177,6 @@ def update_multiproxy_instances(
         return
 
     try:
-        user_config = load_json_config(user_config_path)
         new_proxy = proxies.pop(0)
         user_config["proxies"]["url"] = new_proxy
         user_config["proxies"]["enabled"] = True
@@ -151,13 +185,6 @@ def update_multiproxy_instances(
 
         print(f"{Fore.GREEN}Updated the main instance proxy.{Style.RESET_ALL}")
 
-        # app_config_path aliases m4b-config.json: aggregate it via the
-        # overlay loader, or the regenerated compose/.env drop every app.
-        from money4band.core.loader import load_app_config_with_overlays
-
-        app_config = load_app_config_with_overlays(
-            app_config_path, user_config_path=user_config_path
-        )
         assemble_docker_compose(
             m4b_config_path,
             app_config,
@@ -244,6 +271,7 @@ def update_multiproxy_instances(
             instance_app_config_path,
             instance_user_config_path,
             compose_output_path=os.path.join(instance_dir, "docker-compose.yaml"),
+            policy_catalog=app_config,
         )
         generate_env_file(
             instance_m4b_config_path,
@@ -257,7 +285,10 @@ def update_multiproxy_instances(
     # Start all stacks
     profiles = tuple(get_active_profiles(user_config, app_config))
     if not start_all_stacks(
-        instances_dir=instances_dir, skip_questions=True, profiles=profiles
+        instances_dir=instances_dir,
+        skip_questions=True,
+        profiles=profiles,
+        policy_catalog=app_config,
     ):
         print(
             f"{Fore.RED}The new proxies were saved, but stack startup failed.{Style.RESET_ALL}"

@@ -249,6 +249,33 @@ def main(
                 f"{Fore.YELLOW}[Step 4/{TOTAL_SETUP_STEPS}] "
                 f"Setting up notifications - skipped (already done){Style.RESET_ALL}"
             )
+        # Check the proposed route before saving the wizard's app changes.
+        proxy_step_pending = not is_step_done(progress, 6)
+        proxy_setup = proxy_step_pending and ask_question_yn(
+            "Do you want to enable (multi)proxy?"
+        )
+        if proxy_setup:
+            from money4band.docker.preflight import (
+                ProxyPolicyError,
+                check_config_proxy_policy,
+                with_installed_proxy_policy,
+            )
+
+            try:
+                check_config_proxy_policy(
+                    app_config,
+                    user_config,
+                    force_proxy=True,
+                    policy_catalog=with_installed_proxy_policy(
+                        app_config, app_config_path
+                    ),
+                )
+            except ProxyPolicyError as exc:
+                clear_progress()
+                print(f"{Fore.RED}{exc}{Style.RESET_ALL}")
+                pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
+                return
+
         # Step 5: Save the user configuration
         _print_step(5, "Saving user configuration")
         write_json(user_config, user_config_path)
@@ -256,9 +283,8 @@ def main(
             completed.append(5)
             save_progress(completed)
         # Step 6: Set up proxy if the user chooses to
-        if not is_step_done(progress, 6):
+        if proxy_step_pending:
             _print_step(6, "Proxy configuration")
-            proxy_setup = ask_question_yn("Do you want to enable (multi)proxy?")
             if proxy_setup:
                 logger.info("Multiproxy setup selected")
                 print(

@@ -128,10 +128,8 @@ def _sync_bundled_catalog(installed: str, bundled: str) -> None:
                 dumper.write_json(data, str(target))
 
 
-# Handle PyInstaller frozen executable path resolution
-if getattr(sys, "frozen", False):
-    # Running as compiled executable (PyInstaller)
-    BASE_DIR = os.path.dirname(sys.executable)
+def _initialize_bundled_defaults() -> None:
+    """Seed and refresh on-disk defaults for commands that can write files."""
     # config/: seed once, never clobber user edits, never carry user state.
     _seed_bundled_dir(
         os.path.join(BASE_DIR, "config"), "config", ignore=_NEVER_SEED_INTO_CONFIG
@@ -151,11 +149,11 @@ if getattr(sys, "frozen", False):
     # template/: read-only reference data - always refresh so a
     # self-updated binary resets from ITS templates, not v5.0.0's.
     _seed_bundled_dir(os.path.join(BASE_DIR, "template"), "template", refresh=True)
-else:
-    # Running as script
-    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# Change working directory to script location to ensure relative paths work
+
+BASE_DIR = os.path.dirname(
+    sys.executable if getattr(sys, "frozen", False) else os.path.abspath(__file__)
+)
 os.chdir(BASE_DIR)
 
 
@@ -340,6 +338,8 @@ def mainmenu(
     def _fn_restart_stack(
         app_config_path: str, m4b_config_path: str, user_config_path: str
     ) -> None:
+        if not _can_restart_stack(app_config_path, user_config_path):
+            return
         _fn_stop_stack(app_config_path, m4b_config_path, user_config_path)
         _fn_start_stack(app_config_path, m4b_config_path, user_config_path)
 
@@ -573,9 +573,45 @@ def _cmd_setup(args: argparse.Namespace) -> None:
     )
 
 
+def _can_restart_stack(app_config_path: str, user_config_path: str) -> bool:
+    from money4band.docker.start import check_managed_start
+
+    try:
+        check_managed_start(app_config_path, user_config_path, offline=False)
+    except (ValueError, OSError) as exc:
+        print(f"Cannot restart stack: {exc}", file=sys.stderr)
+        return False
+    return True
+
+
+def _cmd_stack_preflight(args: argparse.Namespace) -> None:
+    from money4band.docker.preflight import check_config_proxy_policy
+    from money4band.docker.start import check_managed_start
+
+    _, app_path, user_path = _resolve_paths(args)
+    try:
+        if not os.path.isfile(app_path):
+            raise FileNotFoundError(
+                "Money4Band configuration is missing. Run setup first."
+            )
+        catalog, _, _ = check_managed_start(app_path, user_path)
+        check_config_proxy_policy(
+            catalog,
+            loader.load_json_config(user_path, read_only=True),
+            instance="current config",
+        )
+    except (ValueError, OSError) as exc:
+        print(f"Preflight could not clear deployment: {exc}", file=sys.stderr)
+        sys.exit(1)
+    print("Preflight passed: no conflicts with recorded proxy restrictions.")
+
+
 def _cmd_stack(args: argparse.Namespace) -> None:
     """Start, stop, or restart the Docker Compose stack."""
     action = getattr(args, "stack_action", None)
+    if action == "preflight":
+        _cmd_stack_preflight(args)
+        return
     m4b_config_path, apps_config_path, user_config_path = _resolve_paths(args)
     _ensure_user_config(args, user_config_path)
 
@@ -590,6 +626,10 @@ def _cmd_stack(args: argparse.Namespace) -> None:
     if action in ("start", "restart"):
         from money4band.docker.helper import check_docker_ready
 
+        if action == "restart" and not _can_restart_stack(
+            apps_config_path, user_config_path
+        ):
+            sys.exit(1)
         check_docker_ready()
 
     if action == "start":
@@ -613,10 +653,11 @@ def _cmd_stack(args: argparse.Namespace) -> None:
     else:
         just_fix_windows_console()
         print(
-            f"Usage: m4b stack {{start|stop|restart}}\n"
+            f"Usage: m4b stack {{start|stop|restart|preflight}}\n"
             f"  {Fore.CYAN}start{Style.RESET_ALL}    Start the Docker Compose stack\n"
             f"  {Fore.CYAN}stop{Style.RESET_ALL}     Stop the Docker Compose stack\n"
-            f"  {Fore.CYAN}restart{Style.RESET_ALL}  Stop then start the stack"
+            f"  {Fore.CYAN}restart{Style.RESET_ALL}  Stop then start the stack\n"
+            f"  {Fore.CYAN}preflight{Style.RESET_ALL}  Check recorded proxy restrictions without launching"
         )
 
 
@@ -1357,6 +1398,7 @@ def _build_parser() -> argparse.ArgumentParser:
     stack_sub.add_parser("start", help="Start the Docker Compose stack")
     stack_sub.add_parser("stop", help="Stop the Docker Compose stack")
     stack_sub.add_parser("restart", help="Stop then start the Docker Compose stack")
+    stack_sub.add_parser("preflight", help="Check recorded proxy restrictions offline")
     sub.add_parser("status", help="Show running containers and health")
     gen_parser = sub.add_parser(
         "generate", help="Regenerate docker-compose.yaml and .env"
@@ -1840,8 +1882,21 @@ def _run_cli() -> None:
     except locale.Error:
         pass
     parser = _build_parser()
-    args = parser.parse_args()
+    frozen = getattr(sys, "frozen", False)
+    try:
+        args = parser.parse_args()
+    except SystemExit as exc:
+        # Packaged --help has historically initialized the installed defaults.
+        if frozen and exc.code == 0:
+            _initialize_bundled_defaults()
+        raise
 
+    if args.command == "stack" and args.stack_action == "preflight":
+        _cmd_stack_preflight(args)
+        return
+
+    if frozen:
+        _initialize_bundled_defaults()
     _setup_logging(args)
 
     from money4band.structured_logging import RUN_ID

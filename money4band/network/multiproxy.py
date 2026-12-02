@@ -235,6 +235,11 @@ def setup_multiproxy_instances(
         m4b_config (dict): The m4b configuration dictionary.
         proxies (list): List of proxy configurations.
     """
+    from money4band.docker.preflight import check_config_proxy_policy
+
+    if proxies:
+        check_config_proxy_policy(app_config, user_config, force_proxy=True)
+
     # Load sleep_time from config
     sleep_time = m4b_config.get("system", {}).get("sleep_time", 3)
 
@@ -298,7 +303,7 @@ def setup_multiproxy_instances(
     else:
         print(
             f"{Fore.YELLOW}Install-limit enforcement is DISABLED. "
-            f"All apps will run on every instance.{Style.RESET_ALL}"
+            f"Eligible apps can run on every instance.{Style.RESET_ALL}"
         )
         logger.info("Install-limit enforcement disabled by user.")
 

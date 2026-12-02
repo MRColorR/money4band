@@ -36,6 +36,10 @@ from money4band.core.loader import (
 )
 from money4band.docker.checker import check_img_arch_support, get_compatible_tag
 from money4band.docker.helper import show_spinner
+from money4band.docker.preflight import (
+    check_config_proxy_policy,
+    with_installed_proxy_policy,
+)
 from money4band.network import http_client
 
 logger = logging.getLogger(__name__)
@@ -115,6 +119,8 @@ def assemble_docker_compose(
     user_config_path_or_dict: Any,
     compose_output_path: str = str(os.path.join(os.getcwd(), "docker-compose.yaml")),
     is_main_instance: bool = False,
+    *,
+    policy_catalog: dict[str, Any] | None = None,
 ) -> list[str]:
     """
     Assemble a single Docker Compose file from the catalog + user config.
@@ -145,6 +151,13 @@ def assemble_docker_compose(
         app_config = resolve_catalog_config(app_config_path_or_dict)
         user_config = load_json_config(user_config_path_or_dict)
 
+        if policy_catalog is None and isinstance(app_config_path_or_dict, str):
+            policy_catalog = with_installed_proxy_policy(
+                app_config, app_config_path_or_dict
+            )
+        check_config_proxy_policy(
+            app_config, user_config, policy_catalog=policy_catalog
+        )
         http_client.configure(m4b_config)
 
         default_docker_platform = m4b_config["system"].get(

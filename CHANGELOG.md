@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.2.0]
+
+- Add `m4b stack preflight` to check the installed catalog and saved stacks offline.
+- Honor explicit provider proxy restrictions during setup, Compose generation,
+  proxy replacement, and managed starts and restarts, including dashboard actions.
+  Keep the existing deployment running when a proposed restart fails preflight.
+- Document how to resolve proxy conflicts when upgrading an existing deployment.
+
 ## [5.1.2]
 
 - Fix app setup cancellation, credential reuse, port assignment and startup guidance.

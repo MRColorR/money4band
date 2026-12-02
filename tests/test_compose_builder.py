@@ -397,9 +397,8 @@ class TestAssembleDockerCompose:
         ("linux/arm/v7", "arm32v7"),
     ],
 )
-@pytest.mark.parametrize("proxy", [False, True])
 def test_traffmonetizer_selects_native_image_and_keeps_identity(
-    tmp_path, platform, tag, proxy
+    tmp_path, platform, tag
 ):
     root = Path(__file__).resolve().parents[1]
     entry = json.loads(
@@ -410,7 +409,7 @@ def test_traffmonetizer_selects_native_image_and_keeps_identity(
     m4b, catalog, user = _make_configs(tmp_path)
     catalog["supported"]["entries"] = [entry]
     user["apps"] = {"traffmonetizer": {"enabled": True, "docker_platform": platform}}
-    user["proxies"]["enabled"] = proxy
+    user["proxies"]["enabled"] = False
     tags = {
         "results": [
             {"name": "latest", "images": [{"architecture": "amd64"}]},
@@ -427,4 +426,4 @@ def test_traffmonetizer_selects_native_image_and_keeps_identity(
     assert "HOME=/var/lib/tm" in service["environment"]
     assert ".data/.traffmonetizer:/var/lib/tm" in service["volumes"]
     assert service["command"][-2:] == ["start", "accept"]
-    assert (service.get("network_mode") == "service:proxy") is proxy
+    assert service.get("network_mode") != "service:proxy"

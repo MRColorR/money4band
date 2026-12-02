@@ -187,6 +187,12 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
 
     from colorama import Fore, Style
 
+    from money4band.docker.preflight import (
+        check_config_proxy_policy,
+        check_instance_config,
+        check_saved_proxy_policy,
+        with_installed_proxy_policy,
+    )
     from money4band.ui.prompt import ask_question_yn, pause
 
     cls()
@@ -278,6 +284,26 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
         pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
         return True
 
+    try:
+        policy_catalog = with_installed_proxy_policy(app_config, app_config_path)
+        check_config_proxy_policy(
+            app_config,
+            user_config,
+            instance="main stack",
+            policy_catalog=policy_catalog,
+        )
+        regenerate_instances = bool(instance_dirs) and ask_question_yn(
+            "Regenerate multiproxy instance files too?", default=True
+        )
+        if regenerate_instances:
+            for instance_name in instance_dirs:
+                check_instance_config(
+                    policy_catalog, os.path.join(instances_dir, instance_name)
+                )
+    except (OSError, ValueError) as exc:
+        print(f"{Fore.RED}{exc}{Style.RESET_ALL}")
+        return False
+
     # Create backup of existing files
     backup_dir = ".backup"
     os.makedirs(backup_dir, exist_ok=True)
@@ -340,9 +366,7 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
             print(
                 f"\n{Fore.YELLOW}Multiproxy instances detected: {len(instance_dirs)}{Style.RESET_ALL}"
             )
-            if ask_question_yn(
-                "Regenerate multiproxy instance files too?", default=True
-            ):
+            if regenerate_instances:
                 for instance_name in instance_dirs:
                     instance_path = os.path.join(instances_dir, instance_name)
                     instance_user_config = os.path.join(
@@ -398,6 +422,7 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
                             user_config_path_or_dict=instance_user_config,
                             compose_output_path=instance_compose,
                             is_main_instance=False,
+                            policy_catalog=policy_catalog,
                         )
                         generate_env_file(
                             m4b_config_path_or_dict=i_m4b_cfg,
@@ -445,11 +470,15 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
 
                     current_files = _gcf(".")
                     profiles = tuple(get_active_profiles(user_config, app_config))
+                    check_saved_proxy_policy(
+                        policy_catalog, current_files, profiles, env_file="./.env"
+                    )
                     stopped = _stop(compose_file=current_files, skip_questions=True)
                     started = _start(
                         compose_file=current_files,
                         skip_questions=True,
                         profiles=profiles,
+                        policy_catalog=policy_catalog,
                     )
                     if stopped and started:
                         print(

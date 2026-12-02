@@ -65,7 +65,7 @@ shows which file to pick for Windows, macOS, or Linux and how to open it.
 3. **Choose Start apps stack** to run the apps you selected. Check whether they started in the [web dashboard](docs/dashboard-api.md) or with the [status command](docs/cli-reference.md#status).
 
 > [!TIP]
-> For a first run, leave proxies off to use your usual internet connection. You can set up a proxy later for apps that permit it. See the [proxy setup guide](docs/proxy-setup.md).
+> For a first run, leave proxies off to use your usual internet connection. Before starting or restarting a proxy stack, run [`m4b stack preflight`](docs/cli-reference.md#stack-preflight) to check the selected apps and saved stacks against recorded provider restrictions.
 
 Prefer a Git checkout? Follow [Run from Source](docs/getting-started.md#option-b---run-from-source).
 Already installed? See [Upgrade an existing installation](docs/getting-started.md#upgrade-an-existing-installation).

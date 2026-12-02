@@ -348,6 +348,12 @@ class RemoteSource(CatalogSource):
             return []
         return read_addons_dir(cache_dir)
 
+    def load_cached(self, config_path: str | Path) -> dict[str, list[dict[str, Any]]]:
+        from money4band.core.catalog_store import read_entries_dir
+
+        cache_dir = self._resolve_cache_dir(config_path)
+        return {cat: read_entries_dir(cache_dir, cat) for cat in CATEGORIES}
+
 
 def build_sources(
     envelope: dict[str, Any], config_path: str | Path
@@ -397,7 +403,7 @@ def build_sources(
 
 
 def aggregate_from_sources(
-    envelope: dict[str, Any], config_path: str | Path
+    envelope: dict[str, Any], config_path: str | Path, *, offline: bool = False
 ) -> dict[str, Any]:
     """Aggregate envelope + sources into the historical in-memory shape.
 
@@ -445,7 +451,11 @@ def aggregate_from_sources(
         if not src.available():
             continue
         try:
-            yielded = src.load(config_path)
+            yielded = (
+                src.load_cached(config_path)
+                if offline and isinstance(src, RemoteSource)
+                else src.load(config_path)
+            )
         except Exception as exc:  # noqa: BLE001 - source failures must never crash the loader
             logger.warning("Catalog source %r failed to load: %s", src.name, exc)
             continue

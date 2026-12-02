@@ -155,6 +155,10 @@ executable beside the new one with a `.bak` suffix. Restart Money4Band after
 an update and follow the [catalog refresh steps](app-management.md#removed-apps)
 before restarting the stack.
 
+If you use proxies, run `m4b stack preflight` after updating and before
+restarting. Follow the [proxy recovery steps](proxy-setup.md#resolving-a-proxy-conflict)
+if the report identifies an app or saved instance that needs attention.
+
 If you are coming from v4, back up the v4 directory and install v5 in its own
 directory. Use the v5 setup wizard to configure the apps you still use.
 
@@ -174,7 +178,8 @@ Start Docker and choose **Setup Apps** in the menu, or run `m4b setup`.
 
 Open the [dashboard](dashboard-api.md#starting-the-dashboard) or use `m4b status`
 to check that the containers are running. Confirm enrollment and traffic in
-each provider's dashboard. If setup or startup fails, see
+each provider's dashboard. Catalog earnings are estimates. Check your actual
+balance, payout methods, and payout eligibility with the provider. If setup or startup fails, see
 [FAQ & Troubleshooting](faq.md).
 
 ## Next Steps

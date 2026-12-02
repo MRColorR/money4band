@@ -43,6 +43,20 @@ def main() -> None:
                 entry["test_marker"] = "preserve-entry-edit"
                 previous_entry.write_text(json.dumps(entry), encoding="utf-8")
 
+            if scenario == "fresh":
+                unconfigured = subprocess.run(
+                    [str(binary), "stack", "preflight"],
+                    cwd=installation,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+                if unconfigured.returncode != 1 or config.exists():
+                    raise RuntimeError(
+                        "Preflight should leave a fresh installation untouched"
+                    )
+
             subprocess.run(
                 [str(binary), "--help"],
                 cwd=installation,
@@ -67,6 +81,34 @@ def main() -> None:
                     "Category migration failed to preserve the existing entry"
                 )
             print(f"Packaged startup verified for {scenario} installation")
+
+            if scenario == "existing":
+                old_earnfm = config / "catalog/supported/EARNFM.json"
+                old_entry = json.loads(old_earnfm.read_text(encoding="utf-8"))
+                old_entry["app_details"]["ip_policy"]["proxy"] = True  # 5.1.1 policy
+                old_earnfm.write_text(json.dumps(old_entry), encoding="utf-8")
+                saved_entry = old_earnfm.read_bytes()
+                credentials.write_text(
+                    '{"proxies": {"enabled": true}, "apps": {"earnfm": {"enabled": true}}}',
+                    encoding="utf-8",
+                )
+                before = credentials.read_bytes()
+                preflight = subprocess.run(
+                    [str(binary), "stack", "preflight"],
+                    cwd=installation,
+                    check=False,
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+                if (
+                    preflight.returncode != 1
+                    or "EARNFM" not in preflight.stderr
+                    or credentials.read_bytes() != before
+                    or old_earnfm.read_bytes() != saved_entry
+                ):
+                    raise RuntimeError(f"Packaged preflight failed: {preflight.stderr}")
+                print("Packaged preflight verified with older installed proxy policy")
 
 
 if __name__ == "__main__":

@@ -66,8 +66,25 @@ the stack and its proxy instances. The CLI equivalents are described under
 ### Install Limits
 
 The `enforce_install_limits` setting defaults to `true` in
-`m4b-config.json`. Money4Band uses the limits recorded in its catalog.
+`user-config.json`. Money4Band uses the limits recorded in its catalog.
+Explicit proxy restrictions apply regardless of the install-limit setting.
 Check each provider's current rules for your account and network.
+
+### Resolving a Proxy Conflict
+
+Run `m4b stack preflight` before restarting an existing proxy deployment,
+including after upgrading Money4Band. A conflict names the app and the saved
+stack or instance and links to the provider terms when available. Unknown
+proxy policy still requires checking the provider's rules.
+
+1. Disable the listed apps in the affected proxy configurations, or choose
+   a direct connection explicitly if the provider permits your network.
+2. Run `m4b generate` and include affected proxy instances when prompted.
+3. Run `m4b stack preflight` again, then start or restart the stack.
+
+Money4Band blocks conflicting starts and restarts. If an affected app is
+already running, use **Stop** in the dashboard or stop the managed stack
+before changing its route.
 
 ## Supported Proxy Protocols
 

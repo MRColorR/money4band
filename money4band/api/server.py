@@ -531,6 +531,79 @@ async def get_stats() -> list[dict[str, Any]]:
     return stats
 
 
+async def _inspect_deployment(container: str) -> dict[str, str]:
+    result = await _run_docker(
+        "inspect",
+        "--type",
+        "container",
+        "--format",
+        (
+            '{"id":{{json .Id}},"mode":{{json .HostConfig.NetworkMode}},'
+            '"service":{{json (index .Config.Labels "com.docker.compose.service")}},'
+            '"project":{{json (index .Config.Labels "com.docker.compose.project")}}}'
+        ),
+        "--",
+        container,
+    )
+    if result.returncode == 0:
+        try:
+            data = json.loads(result.stdout)
+            if (
+                isinstance(data, dict)
+                and isinstance(data.get("id"), str)
+                and data["id"]
+            ):
+                return data
+        except (ValueError, TypeError):
+            pass
+    raise HTTPException(
+        status_code=409, detail="Could not verify the container deployment."
+    )
+
+
+async def _check_container_start(container: str) -> str:
+    from money4band.api._deps import get_paths
+    from money4band.docker.preflight import load_deployment_catalog, proxy_denial
+
+    original = await _inspect_deployment(container)
+    service = original.get("service")
+    project = original.get("project")
+    mode = original.get("mode") or ""
+    if not service or not project or not mode.startswith("container:"):
+        return original["id"]
+
+    paths = get_paths()
+    try:
+        catalog = await asyncio.to_thread(
+            load_deployment_catalog,
+            paths.app_config or paths.m4b_config,
+            paths.user_config,
+        )
+    except (OSError, ValueError) as exc:
+        raise HTTPException(
+            status_code=409, detail="Could not read the installed app policy."
+        ) from exc
+    denial = proxy_denial(catalog, service)
+    if not denial:
+        return original["id"]
+
+    seen = {original["id"]}
+    while mode.startswith("container:"):
+        peer = await _inspect_deployment(mode.removeprefix("container:"))
+        if peer.get("project") == project and peer.get("service") == "proxy":
+            raise HTTPException(
+                status_code=409,
+                detail=f"{denial}. Regenerate the stack before starting this app.",
+            )
+        if peer["id"] in seen:
+            raise HTTPException(
+                status_code=409, detail="Could not verify the container's network."
+            )
+        seen.add(peer["id"])
+        mode = peer.get("mode") or ""
+    return original["id"]
+
+
 @app.post("/api/action/{container}/{action}")
 async def container_action(container: str, action: str) -> dict[str, str]:
     """Start, stop, or restart a specific container."""
@@ -543,7 +616,8 @@ async def container_action(container: str, action: str) -> dict[str, str]:
     if not re.match(r"^[a-zA-Z0-9._-]+$", container):
         raise HTTPException(status_code=400, detail="Invalid container name")
 
-    result = await _run_docker(action, container)
+    target = await _check_container_start(container) if action != "stop" else container
+    result = await _run_docker(action, target)
     if result.returncode != 0:
         logger.error(
             "Docker %s %s failed: %s", action, container, result.stderr.strip()

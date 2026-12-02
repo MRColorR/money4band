@@ -488,7 +488,8 @@ class TestStartStackMain:
             {"apps": {}},  # user_config
         ]
         with patch(
-            "money4band.docker.helper.get_active_profiles", return_value=["monitoring"]
+            "money4band.docker.start.check_managed_start",
+            return_value=({}, ("monitoring",), ["compose.yml"]),
         ):
             main("app.json", "m4b.json", "user.json")
         mock_start_all.assert_called_once()

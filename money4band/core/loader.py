@@ -13,7 +13,9 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-def load_json_config(config_path_or_dict: Any) -> dict[str, Any]:
+def load_json_config(
+    config_path_or_dict: Any, *, read_only: bool = False
+) -> dict[str, Any]:
     """
     Load JSON config variables from a file or dictionary.
 
@@ -40,7 +42,11 @@ def load_json_config(config_path_or_dict: Any) -> dict[str, Any]:
 
             if is_encrypted(content):
                 logger.debug("Decrypting encrypted config: %s", config_path_or_dict)
-                return decrypt_to_dict(content)
+                return (
+                    decrypt_to_dict(content, read_only=True)
+                    if read_only
+                    else decrypt_to_dict(content)
+                )
 
             parsed: dict[str, Any] = json.loads(content)
             return parsed
@@ -80,6 +86,8 @@ def load_app_config_with_overlays(
     config_path: str,
     apps_d_dir: str | None = None,
     user_config_path: str | None = None,
+    *,
+    offline: bool = False,
 ) -> dict[str, Any]:
     """Load the catalog envelope + per-file bundles and merge community apps.
 
@@ -120,12 +128,15 @@ def load_app_config_with_overlays(
     )
 
     # Parse once; re-read only when a migration rewrote the file.
-    payload = load_json_config(config_path)
-    if is_legacy_monolithic(payload) and not is_envelope(payload):
-        migrate_catalog_file(config_path)
+    if offline:
+        payload = load_json_config(config_path, read_only=True)
+    else:
         payload = load_json_config(config_path)
-    if fold_legacy_envelope_into_m4b(config_path):
-        payload = load_json_config(config_path)
+        if is_legacy_monolithic(payload) and not is_envelope(payload):
+            migrate_catalog_file(config_path)
+            payload = load_json_config(config_path)
+        if fold_legacy_envelope_into_m4b(config_path):
+            payload = load_json_config(config_path)
 
     # Either already an envelope / folded m4b-config (normal path) or
     # still monolithic (migration skipped - e.g. tests that pass an
@@ -138,10 +149,19 @@ def load_app_config_with_overlays(
             sibling = os.path.join(os.path.dirname(config_path), "user-config.json")
             if os.path.isfile(sibling):
                 user_config_path = sibling
-        overrides = load_user_overrides(user_config_path)
-        if overrides:
+        if offline and user_config_path and os.path.isfile(user_config_path):
+            overrides = load_json_config(user_config_path, read_only=True).get(
+                "catalog_overrides"
+            )
+        else:
+            overrides = load_user_overrides(user_config_path)
+        if isinstance(overrides, dict) and overrides:
             envelope = apply_overrides(envelope, overrides)
-        config = aggregate_from_sources(envelope, config_path)
+        config = (
+            aggregate_from_sources(envelope, config_path, offline=True)
+            if offline
+            else aggregate_from_sources(envelope, config_path)
+        )
     else:
         config = payload
 

@@ -72,17 +72,22 @@ def encrypt_dict(data: dict[str, Any]) -> str:
     return MAGIC_PREFIX + token.decode("ascii")
 
 
-def decrypt_to_dict(content: str) -> dict[str, Any]:
+def decrypt_to_dict(content: str, *, read_only: bool = False) -> dict[str, Any]:
     """Decrypt an encrypted string (with magic prefix) back to a dict."""
     if not is_encrypted(content):
         raise ValueError("Content is not encrypted (missing magic prefix)")
-    key = get_or_create_key()
+    if read_only:
+        key_path = get_m4b_data_dir(create=False) / "master.key"
+        key = key_path.read_bytes().strip()
+    else:
+        key = get_or_create_key()
     fernet = Fernet(key)
     token = content[len(MAGIC_PREFIX) :].encode("ascii")
     try:
         json_bytes = fernet.decrypt(token)
     except InvalidToken as err:
-        key_path = get_key_path()
+        if not read_only:
+            key_path = get_key_path()
         raise ValueError(
             "Decryption failed - wrong key or corrupted data. "
             f"Check that {key_path} matches the key used to encrypt."

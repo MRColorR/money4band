@@ -21,6 +21,13 @@ from money4band.docker.helper import (
     run_docker_command,
     show_spinner,
 )
+from money4band.docker.preflight import (
+    ProxyPolicyError,
+    check_saved_proxy_policy,
+    check_saved_stacks,
+    load_deployment_catalog,
+    saved_instance_profiles,
+)
 from money4band.notifier import fire_event as _notify_event
 from money4band.ui.cls import cls
 from money4band.ui.prompt import ask_question_yn
@@ -70,6 +77,8 @@ def start_stack(
     instance_name: str = "money4band",
     skip_questions: bool = False,
     profiles: tuple[str, ...] = (),
+    *,
+    policy_catalog: dict | None = None,
 ) -> bool:
     """
     Start the Docker Compose stack using the provided compose and env files.
@@ -87,6 +96,14 @@ def start_stack(
     compose_files = (
         [compose_file] if isinstance(compose_file, str) else list(compose_file)
     )
+    if policy_catalog is not None:
+        check_saved_proxy_policy(
+            policy_catalog,
+            compose_files,
+            profiles,
+            instance=instance_name,
+            env_file=env_file,
+        )
     logger.info(
         f"Starting stack for '{instance_name}' instance with compose file(s): {compose_files} and env file: {env_file}"
     )
@@ -209,6 +226,8 @@ def start_all_stacks(
     skip_questions: bool = False,
     force_clean: bool = False,
     profiles: tuple[str, ...] = (),
+    *,
+    policy_catalog: dict | None = None,
 ) -> bool:
     """
     Start the main stack and all multi-proxy instances.
@@ -227,6 +246,15 @@ def start_all_stacks(
         any stack failed - the CLI maps False to a non-zero exit.
     """
     from money4band.ui.prompt import pause
+
+    if policy_catalog is not None:
+        check_saved_stacks(
+            policy_catalog,
+            main_compose=main_compose_file,
+            main_env=main_env_file,
+            instances_dir=instances_dir,
+            profiles=profiles,
+        )
 
     if not skip_questions and not ask_question_yn(
         f"This will launch all the apps for '{main_instance_name}' and any multi-proxy instances using the configured .env files and docker-compose.yaml files. Docker must be already installed and running. Do you wish to proceed?"
@@ -404,18 +432,11 @@ def start_all_stacks(
                         print(
                             f"{Fore.YELLOW}Starting instance: {instance}{Style.RESET_ALL}"
                         )
-                        # Older instance folders may lack a saved catalog.
-                        proxy_profiles = tuple(dict.fromkeys((*profiles, "proxy")))
-                        user_path = os.path.join(instance_dir, "user-config.json")
-                        app_path = os.path.join(instance_dir, "app-config.json")
-                        if os.path.isfile(user_path) and os.path.isfile(app_path):
-                            from money4band.docker.helper import get_active_profiles
+                        from pathlib import Path
 
-                            proxy_profiles = tuple(
-                                get_active_profiles(
-                                    user_path, loader.load_json_config(app_path)
-                                )
-                            )
+                        proxy_profiles = saved_instance_profiles(
+                            Path(instance_dir), profiles
+                        )
                         instance_started = start_stack(
                             instance_files,
                             env_file,
@@ -557,6 +578,23 @@ def validate_env_files(main_env_file: str, instances_dir: str) -> bool:
     return True
 
 
+def check_managed_start(
+    app_config_path: str, user_config_path: str, *, offline: bool = True
+) -> tuple[dict, tuple[str, ...], list[str]]:
+    """Validate existing stack files before a managed start, including restart."""
+    from money4band.docker.compose_builder import get_compose_files
+    from money4band.docker.helper import get_active_profiles
+
+    catalog = load_deployment_catalog(
+        app_config_path, user_config_path, offline=offline
+    )
+    user = loader.load_json_config(user_config_path, read_only=True)
+    profiles = tuple(get_active_profiles(user, catalog))
+    compose = get_compose_files(".")
+    check_saved_stacks(catalog, main_compose=compose, profiles=profiles)
+    return catalog, profiles, compose
+
+
 def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> bool:
     """Menu/CLI entry - returns False on failure so the CLI can exit 1."""
     from money4band.ui.prompt import pause
@@ -564,29 +602,23 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
     cls()
     try:
         m4b_config = loader.load_json_config(m4b_config_path)
-        user_config = loader.load_json_config(user_config_path)
         base_instance_name = m4b_config.get("project", {}).get(
             "compose_project_name", "money4band"
         )
 
-        # Check if required files exist before proceeding
-        from money4band.docker.compose_builder import get_compose_files
-
-        compose_files = get_compose_files(".")
+        catalog, profiles, compose_files = check_managed_start(
+            app_config_path, user_config_path, offline=False
+        )
         if compose_files and not os.path.isfile("./.env"):
             # The successful previous start securely deleted .env - rebuild
             # it from the configs so a second start doesn't dead-end the
             # user into "run the setup wizard".
             try:
-                from money4band.core.loader import load_app_config_with_overlays
                 from money4band.docker.env_builder import generate_env_file
 
-                app_cfg = load_app_config_with_overlays(
-                    m4b_config_path, user_config_path=user_config_path
-                )
                 generate_env_file(
                     m4b_config_path,
-                    app_cfg,
+                    catalog,
                     user_config_path,
                     env_output_path="./.env",
                     is_main_instance=True,
@@ -602,14 +634,15 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
             pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
             return False
 
-        from money4band.docker.helper import get_active_profiles
-
-        profiles = tuple(get_active_profiles(user_config, app_config_path))
         return start_all_stacks(
             main_compose_file=compose_files,
             profiles=profiles,
             main_instance_name=base_instance_name,
+            policy_catalog=catalog,
         )
+    except ProxyPolicyError as exc:
+        print(f"{Fore.RED}{exc}{Style.RESET_ALL}")
+        return False
     except FileNotFoundError as e:
         logger.error(f"File not found: {str(e)}")
         print(f"{Fore.RED}File not found: {str(e)}{Style.RESET_ALL}")
