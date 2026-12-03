@@ -313,7 +313,10 @@ def register_encryption_hooks(user_config_path: str) -> None:
 
 def _configured_menu(items: list[dict[str, str]]) -> list[dict[str, str]]:
     present = {item["function"] for item in items}
-    additions = (("fn_update", "Check for Money4Band updates"),)
+    additions = (
+        ("fn_import_setup", "Import setup"),
+        ("fn_update", "Check for Money4Band updates"),
+    )
     return [
         *items,
         *(
@@ -351,6 +354,30 @@ def mainmenu(
     from money4band.system.resource_profiles import main as _fn_resource_profiles
     from money4band.ui.bye import main as _fn_bye
 
+    def _fn_import_setup(
+        app_config_path: str, _m4b_config_path: str, user_config_path: str
+    ) -> None:
+        from money4band.apps.setup_import import IMPORT_FORMATS
+        from money4band.ui.prompt import ask_question_yn, pause
+
+        source = input(
+            f"Source ({', '.join(IMPORT_FORMATS)}) or Enter to return: "
+        ).strip()
+        if not source:
+            return
+        filename = input("Configuration file path: ").strip()
+        try:
+            _run_setup_import(app_config_path, user_config_path, source, filename)
+            if ask_question_yn("Save these imported settings?"):
+                _run_setup_import(
+                    app_config_path, user_config_path, source, filename, apply=True
+                )
+        except OSError:
+            print("Could not read the import file.")
+        except ValueError as exc:
+            print(exc)
+        pause("Press Enter to return to the menu.")
+
     def _fn_update(
         _app_config_path: str, m4b_config_path: str, _user_config_path: str
     ) -> None:
@@ -371,6 +398,7 @@ def mainmenu(
         "fn_app_catalog": _fn_app_catalog,
         "fn_install_docker": _fn_install_docker,
         "fn_setupApps": _fn_setup_apps,
+        "fn_import_setup": _fn_import_setup,
         "fn_update": _fn_update,
         "fn_startStack": _fn_start_stack,
         "fn_stopStack": _fn_stop_stack,
@@ -702,6 +730,53 @@ def _cmd_stack(args: argparse.Namespace) -> None:
             f"  {Fore.CYAN}stop{Style.RESET_ALL}     Stop the Docker Compose stack\n"
             f"  {Fore.CYAN}restart{Style.RESET_ALL}  Stop then start the stack"
         )
+
+
+def _run_setup_import(
+    app_config_path: str,
+    user_config_path: str,
+    source: str,
+    filename: str,
+    *,
+    apply: bool = False,
+) -> None:
+    from pathlib import Path
+
+    from money4band.apps.setup_import import (
+        MAX_IMPORT_CHARS,
+        apply_setup_import,
+        preview_setup_import,
+    )
+
+    with Path(filename).expanduser().open(encoding="utf-8-sig") as file:
+        content = file.read(MAX_IMPORT_CHARS + 1)
+    operation = apply_setup_import if apply else preview_setup_import
+    plan = operation(source, content, user_config_path, app_config_path)
+    for line in plan.changes:
+        print(f"+ {line}")
+    for line in plan.skipped:
+        print(f"- {line}")
+    if apply:
+        print("Import saved. Generate the deployment files when ready.")
+
+
+def _cmd_import_setup(args: argparse.Namespace) -> None:
+    _, app_config_path, user_config_path = _resolve_paths(args)
+    _ensure_user_config(args, user_config_path)
+    try:
+        _run_setup_import(
+            app_config_path,
+            user_config_path,
+            args.source,
+            args.filename,
+            apply=args.apply,
+        )
+    except OSError:
+        print("Could not read the import file.", file=sys.stderr)
+        sys.exit(1)
+    except ValueError as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
 
 
 def _cmd_status(args: argparse.Namespace) -> None:
@@ -1466,6 +1541,16 @@ def _build_parser() -> argparse.ArgumentParser:
         default=False,
         help="Resume a previously interrupted setup, skipping completed steps",
     )
+    from money4band.apps.setup_import import IMPORT_FORMATS
+
+    import_parser = sub.add_parser(
+        "import-setup", help="Preview or save configuration from another installation"
+    )
+    import_parser.add_argument("source", choices=IMPORT_FORMATS)
+    import_parser.add_argument("filename", help="Local configuration file")
+    import_parser.add_argument(
+        "--apply", action="store_true", help="Save the previewed changes"
+    )
     stack_parser = sub.add_parser(
         "stack", help="Start, stop, or restart the Docker Compose stack"
     )
@@ -1791,6 +1876,7 @@ def _build_parser() -> argparse.ArgumentParser:
 
 _SUBCOMMAND_DISPATCH = {
     "setup": _cmd_setup,
+    "import-setup": _cmd_import_setup,
     "stack": _cmd_stack,
     "status": _cmd_status,
     "generate": _cmd_generate,

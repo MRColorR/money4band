@@ -175,6 +175,10 @@
             "function": "fn_setupApps"
         },
         {
+            "label": "Import setup",
+            "function": "fn_import_setup"
+        },
+        {
             "label": "Start apps stack",
             "function": "fn_startStack"
         },

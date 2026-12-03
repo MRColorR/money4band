@@ -71,6 +71,7 @@ class TestBuildParser:
         )
         expected = {
             "setup",
+            "import-setup",
             "stack",
             "status",
             "generate",
@@ -614,5 +615,5 @@ def test_upgrade_adds_new_menu_actions_without_renumbering_existing_items():
     ]
     menu = _configured_menu(installed)
     assert menu[:3] == installed
-    assert {item["function"] for item in menu[3:]} == {"fn_update"}
+    assert {item["function"] for item in menu[3:]} == {"fn_import_setup", "fn_update"}
     assert _configured_menu(menu) == menu
