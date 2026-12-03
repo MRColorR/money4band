@@ -602,3 +602,17 @@ class TestEntryPointGuards:
             main()
         assert excinfo.value.code == 130
         assert "Interrupted" in capsys.readouterr().err
+
+
+def test_upgrade_adds_new_menu_actions_without_renumbering_existing_items():
+    from main import _configured_menu
+
+    installed = [
+        {"function": "fn_setupApps", "label": "Setup"},
+        {"function": "fn_startStack", "label": "Start"},
+        {"function": "fn_bye", "label": "Quit"},
+    ]
+    menu = _configured_menu(installed)
+    assert menu[:3] == installed
+    assert {item["function"] for item in menu[3:]} == {"fn_update"}
+    assert _configured_menu(menu) == menu

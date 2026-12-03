@@ -66,3 +66,17 @@ def test_load_progress_handles_corrupt_file(_isolate_progress_file):
     with open(_isolate_progress_file, "w") as f:
         f.write("not valid json {{{")
     assert load_progress() == {}
+
+
+def test_draft_progress_roundtrips_without_plaintext(
+    monkeypatch, tmp_path, _isolate_progress_file
+):
+    monkeypatch.setenv("M4B_DATA_DIR", str(tmp_path / ".m4b"))
+    save_progress(
+        [1, 2], draft={"apps": {"probe": {"token": "synthetic-resume-token"}}}
+    )
+    with open(_isolate_progress_file, encoding="utf-8") as file:
+        assert "synthetic-resume-token" not in file.read()
+    assert (
+        load_progress()["draft"]["apps"]["probe"]["token"] == "synthetic-resume-token"
+    )

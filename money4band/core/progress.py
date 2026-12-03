@@ -2,11 +2,12 @@ from __future__ import annotations
 
 """Setup progress tracker - serializes step completion to allow resuming."""
 
-import json
 import logging
 import os
 from typing import Any
 
+from money4band.core.dumper import write_json
+from money4band.core.loader import load_json_config
 from money4band.core.paths import install_dir
 
 logger = logging.getLogger(__name__)
@@ -19,20 +20,21 @@ def load_progress() -> dict[str, Any]:
     if not os.path.isfile(PROGRESS_FILE):
         return {}
     try:
-        with open(PROGRESS_FILE, encoding="utf-8") as f:
-            data: dict[str, Any] = json.load(f)
-            return data
-    except (json.JSONDecodeError, OSError):
+        return load_json_config(PROGRESS_FILE)
+    except (ValueError, OSError):
         logger.warning("Corrupt setup progress file; starting fresh.")
         return {}
 
 
-def save_progress(completed_steps: list[int]) -> None:
+def save_progress(
+    completed_steps: list[int], *, draft: dict[str, Any] | None = None
+) -> None:
     """Persist the list of completed step numbers."""
     os.makedirs(os.path.dirname(PROGRESS_FILE), exist_ok=True)
-    data = {"completed_steps": sorted(set(completed_steps))}
-    with open(PROGRESS_FILE, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=2)
+    data: dict[str, Any] = {"completed_steps": sorted(set(completed_steps))}
+    if draft is not None:
+        data["draft"] = draft
+    write_json(data, PROGRESS_FILE, encrypt=draft is not None)
     logger.debug("Setup progress saved: steps %s", completed_steps)
 
 

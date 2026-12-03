@@ -17,7 +17,7 @@ class SkipAppError(Exception):
 
 def _read_response(message: str, *, allow_skip: bool = False) -> str:
     response = input(message).strip()
-    if allow_skip and response == "/skip":
+    if allow_skip and response in {"/skip", "/back"}:
         raise SkipAppError
     return response
 

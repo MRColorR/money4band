@@ -9,9 +9,9 @@ for backward compatibility. New code should import from the sub-modules directly
 
 import json
 import logging
-import os
 import platform
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from colorama import Fore, Style
@@ -39,9 +39,9 @@ from money4band.core.progress import (
     save_progress,
 )
 from money4band.docker.generator import (
-    assemble_docker_compose,
+    assemble_docker_compose,  # noqa: F401
     generate_device_name,
-    generate_env_file,
+    generate_env_file,  # noqa: F401
 )
 from money4band.docker.watchtower import setup_watchtower  # noqa: F401
 from money4band.network.multiproxy import (  # noqa: F401
@@ -64,6 +64,12 @@ from money4band.network.port_manager import (  # noqa: F401
     PORT_OFFSET_PER_INSTANCE,
     assign_app_ports,
     collect_assigned_ports,
+)
+from money4band.network.proxy_policy import (
+    ProxyPolicyError,
+    assess_proxy_app,
+    proxy_plan,
+    require_proxy_app,
 )
 from money4band.ui.notification_setup import (  # noqa: F401
     SUPPORTED_NOTIFICATION_SERVICES,
@@ -150,6 +156,177 @@ def collect_user_info(user_config: dict[str, Any], m4b_config: dict[str, Any]) -
     logger.info(f"Device name set to: {device_name}")
 
 
+def _choose_connection(
+    catalog: dict[str, Any], saved: dict[str, Any]
+) -> tuple[list[str], str, str] | None:
+    exit_types = {"r": "residential", "d": "datacenter", "m": "mixed"}
+    step = 0
+    proxies: list[str] = []
+    exit_type = saved.get("exit_ip_type", "mixed")
+    while True:
+        if step == 0:
+            default = "p" if saved.get("enabled") else "d"
+            option = (
+                input(
+                    f"Connection: [D]irect, [P]roxy, or /back (default: {default.upper()}): "
+                )
+                .strip()
+                .lower()
+                or default
+            )
+            if option == "/back":
+                return None
+            if option in {"d", "direct", "n", "no"}:
+                return [], "mixed", "all"
+            if option in {"p", "proxy", "y", "yes"}:
+                step += 1
+        elif step == 1:
+            saved_urls = saved.get("urls")
+            option = (
+                input(
+                    "Press Enter to keep saved proxies or use proxies.txt, "
+                    "L to load proxies.txt, or /back to change connection: "
+                )
+                .strip()
+                .lower()
+            )
+            if option == "/back":
+                step -= 1
+                continue
+            if option not in {"", "l"}:
+                continue
+            path = Path("proxies.txt")
+            try:
+                if saved_urls and option != "l":
+                    proxies = saved_urls[:]
+                elif path.is_file():
+                    proxies = [
+                        line.strip()
+                        for line in path.read_text(encoding="utf-8-sig").splitlines()
+                        if line.strip()
+                    ]
+                else:
+                    proxies = [saved["url"]] if saved.get("url") else []
+            except OSError:
+                print("Could not read proxies.txt.")
+                continue
+            if not proxies:
+                print("Add at least one proxy before continuing.")
+                continue
+            results = validate_proxy_list(proxies, check_connectivity=True, timeout=5.0)
+            invalid = [
+                str(index) for index, item in enumerate(results, 1) if not item["valid"]
+            ]
+            if invalid:
+                print("Invalid proxy URL at line(s): " + ", ".join(invalid))
+                continue
+            if any(
+                item.get("reachable") is False for item in results
+            ) and not ask_question_yn("Some proxies are unreachable. Continue anyway?"):
+                continue
+            step += 1
+        elif step == 2:
+            option = (
+                input(
+                    f"Proxy exit IPs: [R]esidential, [D]atacenter, [M]ixed / not sure, "
+                    f"or /back (default: {exit_type}): "
+                )
+                .strip()
+                .lower()
+            )
+            if option == "/back":
+                step -= 1
+            elif not option or option in exit_types:
+                exit_type = exit_types.get(option, exit_type)
+                step += 1
+        else:
+            option = (
+                input(
+                    "Apps: [V]erified proxy permission, [A]ll apps, or /back (default: V): "
+                )
+                .strip()
+                .lower()
+                or "v"
+            )
+            if option == "/back":
+                step -= 1
+            elif option == "a":
+                return proxies, exit_type, "all"
+            elif option == "v":
+                if any(
+                    assess_proxy_app(app, exit_type).status == "verified"
+                    for category in loader.get_active_app_categories(catalog)
+                    for app in loader.get_category_entries(catalog, category)
+                ):
+                    return proxies, exit_type, "verified"
+                print(
+                    "No apps have verified proxy permission for this exit IP type. Choose All apps or go back."
+                )
+
+
+def _visible_catalog(
+    catalog: dict[str, Any], exit_type: str, app_filter: str
+) -> dict[str, Any]:
+    if app_filter != "verified":
+        return catalog
+    return {
+        **catalog,
+        **{
+            category: {
+                **catalog[category],
+                "entries": [
+                    app
+                    for app in loader.get_category_entries(catalog, category)
+                    if assess_proxy_app(app, exit_type).status == "verified"
+                ],
+            }
+            for category in loader.get_active_app_categories(catalog)
+        },
+    }
+
+
+def _review_apps(
+    user_config: dict, catalog: dict, visible_catalog: dict, m4b_config: dict
+) -> str:
+    apps = {
+        app["name"].lower(): app
+        for category in loader.get_active_app_categories(visible_catalog)
+        for app in loader.get_category_entries(visible_catalog, category)
+    }
+    while True:
+        enabled = [
+            name for name, cfg in user_config["apps"].items() if cfg.get("enabled")
+        ]
+        print("Selected apps: " + (", ".join(enabled) or "None"))
+        plan = proxy_plan(catalog, user_config)
+        for name, decision in plan.items():
+            if decision.status != "verified":
+                print(f"{name} ({decision.status}): {decision.reason}")
+                if decision.source:
+                    print(f"  Provider source: {decision.source}")
+        choice = (
+            input(
+                "Press Enter to save, type an app name to edit, /back to change connection, "
+                "or /cancel to leave without saving: "
+            )
+            .strip()
+            .lower()
+        )
+        if not choice:
+            try:
+                require_proxy_app(plan)
+            except ProxyPolicyError as exc:
+                print(exc)
+                continue
+            return "save"
+        if choice in {"/back", "/cancel"}:
+            return choice
+        if choice in apps:
+            _configure_apps(user_config, [apps[choice]], m4b_config, app_config=catalog)
+        else:
+            print("Choose an app from the current view.")
+
+
 def main(
     app_config_path: str,
     m4b_config_path: str,
@@ -170,7 +347,9 @@ def main(
         # app_config_path aliases m4b-config.json where the catalog is folded
         # under the ``catalog`` key. Use the overlay loader so categories and
         # entries are aggregated to top level; a plain load yields no apps.
-        app_config = loader.load_app_config_with_overlays(app_config_path)
+        app_config = loader.load_app_config_with_overlays(
+            app_config_path, user_config_path=user_config_path
+        )
         user_config = loader.load_json_config(user_config_path)
         m4b_config = loader.load_json_config(m4b_config_path)
         logger.info("Setup apps started")
@@ -195,7 +374,25 @@ def main(
         )
 
         progress = load_progress() if resume else {}
+        # Earlier steps were formerly recorded before the config was saved.
+        if isinstance(progress.get("draft"), dict):
+            user_config = progress["draft"]
+        elif not is_step_done(progress, 5):
+            progress = {}
         completed: list[int] = list(progress.get("completed_steps", []))
+
+        connection = _choose_connection(app_config, user_config.get("proxies", {}))
+        if connection is None:
+            return
+        proxy_urls, exit_type, app_filter = connection
+        proxy_settings = user_config.setdefault("proxies", {})
+        proxy_settings["enabled"] = bool(proxy_urls)
+        proxy_settings["exit_ip_type"] = exit_type
+        proxy_settings["app_filter"] = app_filter
+        if proxy_urls:
+            proxy_settings["urls"] = proxy_urls
+            proxy_settings["url"] = proxy_urls[-1]
+        visible_catalog = _visible_catalog(app_config, exit_type, app_filter)
 
         if resume and completed:
             print(
@@ -220,7 +417,7 @@ def main(
             _print_step(step, description)
             func(*args, **kwargs)
             completed.append(step)
-            save_progress(completed)
+            save_progress(completed, draft=user_config)
 
         # Step 1: Collect user information
         _run_step(
@@ -228,7 +425,12 @@ def main(
         )
         # Step 2: Configure apps
         _run_step(
-            2, "Configuring apps", configure_apps, user_config, app_config, m4b_config
+            2,
+            "Configuring apps",
+            configure_apps,
+            user_config,
+            visible_catalog,
+            m4b_config,
         )
         # Step 3: Set up Watchtower auto-updates
         _run_step(
@@ -243,138 +445,41 @@ def main(
                 user_config.setdefault("notifications", {})["enabled"] = False
                 logger.info("Skipping notification setup: Watchtower is disabled.")
             completed.append(4)
-            save_progress(completed)
+            save_progress(completed, draft=user_config)
         else:
             print(
                 f"{Fore.YELLOW}[Step 4/{TOTAL_SETUP_STEPS}] "
                 f"Setting up notifications - skipped (already done){Style.RESET_ALL}"
             )
-        # Step 5: Save the user configuration
-        _print_step(5, "Saving user configuration")
-        write_json(user_config, user_config_path)
-        if 5 not in completed:
-            completed.append(5)
-            save_progress(completed)
-        # Step 6: Set up proxy if the user chooses to
-        if not is_step_done(progress, 6):
-            _print_step(6, "Proxy configuration")
-            proxy_setup = ask_question_yn("Do you want to enable (multi)proxy?")
-            if proxy_setup:
-                logger.info("Multiproxy setup selected")
-                print(
-                    "Create a proxies.txt file in the same folder and add proxies in the following format: protocol://user:pass@ip:port (one proxy per line)"
-                )
-                input(f"\nPress {Fore.CYAN}Enter{Style.RESET_ALL} to continue...")
-                if not os.path.isfile("proxies.txt"):
-                    print(
-                        f"{Fore.RED}proxies.txt not found. "
-                        f"Create it with one proxy per line and re-run setup.{Style.RESET_ALL}"
-                    )
-                    logger.error("Setup aborted: proxies.txt not found.")
-                    return
-                try:
-                    with open("proxies.txt", encoding="utf-8") as file:
-                        proxies = [line.strip() for line in file if line.strip()]
-                except OSError as exc:
-                    print(
-                        f"{Fore.RED}Failed to read proxies.txt: {exc}{Style.RESET_ALL}"
-                    )
-                    logger.error("Setup aborted: could not read proxies.txt: %s", exc)
-                    return
+        while True:
+            action = _review_apps(user_config, app_config, visible_catalog, m4b_config)
+            if action == "/cancel":
+                clear_progress()
+                return
+            if action == "save":
+                break
+            connection = _choose_connection(app_config, proxy_settings)
+            if connection is None:
+                continue
+            proxy_urls, exit_type, app_filter = connection
+            proxy_settings["enabled"] = bool(proxy_urls)
+            proxy_settings["exit_ip_type"] = exit_type
+            proxy_settings["app_filter"] = app_filter
+            visible_catalog = _visible_catalog(app_config, exit_type, app_filter)
 
-                # Validate proxy URLs
-                validation = validate_proxy_list(
-                    proxies, check_connectivity=True, timeout=5.0
-                )
-                invalid = [
-                    (i, r) for i, r in enumerate(validation, 1) if not r["valid"]
-                ]
-                unreachable = [
-                    (i, r)
-                    for i, r in enumerate(validation, 1)
-                    if r["valid"] and r["reachable"] is False
-                ]
-                if invalid:
-                    print(f"\n{Fore.RED}Invalid proxy URLs:{Style.RESET_ALL}")
-                    for index, r in invalid:
-                        print(
-                            f"  {Fore.RED}X{Style.RESET_ALL} Entry {index} - {r['reason']}"
-                        )
-                    print(
-                        f"\n{Fore.RED}Fix proxies.txt and re-run setup.{Style.RESET_ALL}"
-                    )
-                    logger.error("Setup aborted: invalid proxy URLs found.")
-                    return
-                if unreachable:
-                    print(f"\n{Fore.YELLOW}Unreachable proxies:{Style.RESET_ALL}")
-                    for index, r in unreachable:
-                        print(
-                            f"  {Fore.YELLOW}!{Style.RESET_ALL} Entry {index} - {r['reason']}"
-                        )
-                    if not ask_question_yn(
-                        "Some proxies are unreachable. Continue anyway?", default=False
-                    ):
-                        logger.info("User aborted setup due to unreachable proxies.")
-                        return
+        _print_step(5, "Generating deployment files")
+        if proxy_urls:
+            proxy_settings["urls"] = proxy_urls
+            proxy_settings["url"] = proxy_urls[-1]
+        save_progress(completed, draft=user_config)
+        from money4band.docker.stack_files import prepare_stack_files
 
-                user_config["proxies"]["url"] = proxies.pop(-1)
-                user_config["proxies"]["enabled"] = True
-                write_json(user_config, user_config_path)
-                assemble_docker_compose(
-                    m4b_config_path_or_dict=m4b_config,
-                    app_config_path_or_dict=app_config,
-                    user_config_path_or_dict=user_config,
-                    compose_output_path="./docker-compose.yaml",
-                    is_main_instance=True,
-                )
-                generate_env_file(
-                    m4b_config_path_or_dict=m4b_config,
-                    app_config_path_or_dict=app_config,
-                    user_config_path_or_dict=user_config,
-                    env_output_path="./.env",
-                    is_main_instance=True,
-                )
-                setup_multiproxy_instances(user_config, app_config, m4b_config, proxies)
-                logger.info("Multiproxy instances setup completed")
-            else:
-                logger.info("Multiproxy setup not selected")
-                if user_config["proxies"].get("enabled"):
-                    user_config["proxies"]["url"] = ""
-                    user_config["proxies"]["enabled"] = False
-                    write_json(user_config, user_config_path)
-                cleanup_multiproxy_instances_dir()
-                # Pass loaded dicts (not paths): app_config holds the
-                # overlay-aggregated catalog; reloading the m4b-config path raw
-                # would drop all app categories and emit an empty stack.
-                assemble_docker_compose(
-                    m4b_config,
-                    app_config,
-                    user_config,
-                    compose_output_path="./docker-compose.yaml",
-                    is_main_instance=True,
-                )
-                generate_env_file(
-                    m4b_config,
-                    app_config,
-                    user_config,
-                    env_output_path="./.env",
-                    is_main_instance=True,
-                )
-            completed.append(6)
-            save_progress(completed)
-        else:
-            print(
-                f"{Fore.YELLOW}[Step 6/{TOTAL_SETUP_STEPS}] "
-                f"Proxy configuration - skipped (already done){Style.RESET_ALL}"
-            )
+        prepare_stack_files(m4b_config, app_config, user_config)
 
-        # All steps complete - clean up progress file
-        clear_progress()
-
-        # Mark setup as completed so the first-run wizard doesn't re-trigger
-        user_config = loader.load_json_config(user_config_path)
+        _print_step(6, "Saving user configuration")
         user_config.setdefault("settings", {})["setup_completed"] = True
-        write_json(user_config, user_config_path)
+        write_json(user_config, user_config_path, encrypt=True)
+        clear_progress()
 
         # Generate and display post-setup summary
         generate_setup_summary(user_config, app_config)

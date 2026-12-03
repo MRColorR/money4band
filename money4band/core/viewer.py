@@ -68,6 +68,8 @@ def _mask_dict(data: dict[str, Any]) -> dict[str, Any]:
     for key, val in data.items():
         if isinstance(val, dict):
             masked[key] = _mask_dict(val)
+        elif key == "urls" and isinstance(val, list):
+            masked[key] = ["****" for _ in val]
         elif isinstance(val, str) and key not in _SAFE_KEYS:
             masked[key] = _mask_value(val)
         else:

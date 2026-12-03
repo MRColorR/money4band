@@ -311,6 +311,19 @@ def register_encryption_hooks(user_config_path: str) -> None:
 # ---------------------------------------------------------------------------
 
 
+def _configured_menu(items: list[dict[str, str]]) -> list[dict[str, str]]:
+    present = {item["function"] for item in items}
+    additions = (("fn_update", "Check for Money4Band updates"),)
+    return [
+        *items,
+        *(
+            {"function": function, "label": label}
+            for function, label in additions
+            if function not in present
+        ),
+    ]
+
+
 def mainmenu(
     m4b_config_path: str,
     apps_config_path: str,
@@ -338,6 +351,14 @@ def mainmenu(
     from money4band.system.resource_profiles import main as _fn_resource_profiles
     from money4band.ui.bye import main as _fn_bye
 
+    def _fn_update(
+        _app_config_path: str, m4b_config_path: str, _user_config_path: str
+    ) -> None:
+        from money4band.ui.prompt import pause
+
+        _update_installation(loader.load_json_config(m4b_config_path))
+        pause("Press Enter to return to the menu.")
+
     def _fn_restart_stack(
         app_config_path: str, m4b_config_path: str, user_config_path: str
     ) -> None:
@@ -350,6 +371,7 @@ def mainmenu(
         "fn_app_catalog": _fn_app_catalog,
         "fn_install_docker": _fn_install_docker,
         "fn_setupApps": _fn_setup_apps,
+        "fn_update": _fn_update,
         "fn_startStack": _fn_start_stack,
         "fn_stopStack": _fn_stop_stack,
         "fn_restartStack": _fn_restart_stack,
@@ -449,7 +471,7 @@ def mainmenu(
             raise
         try:
             logger.debug("Loading menu options from config file")
-            menu_options = m4b_config["menu"]
+            menu_options = _configured_menu(m4b_config["menu"])
 
             for i, option in enumerate(menu_options, start=1):
                 print(f"{i}. {option['label']}")
@@ -557,6 +579,46 @@ def _cmd_setup(args: argparse.Namespace) -> None:
     """Run the interactive setup wizard."""
     m4b_config_path, apps_config_path, user_config_path = _resolve_paths(args)
     _ensure_user_config(args, user_config_path)
+    if getattr(args, "from_json", None):
+        from pathlib import Path
+
+        from money4band.apps.setup_plan import (
+            SetupEdit,
+            require_setup_credentials,
+            setup_plan,
+        )
+        from money4band.core.dumper import write_json
+        from money4band.docker.stack_files import prepare_stack_files
+
+        try:
+            edit = SetupEdit.model_validate_json(
+                Path(args.from_json).read_text(encoding="utf-8-sig")
+            )
+        except (OSError, ValueError):
+            print("Could not read the setup input JSON.", file=sys.stderr)
+            sys.exit(1)
+        catalog = loader.load_app_config_with_overlays(
+            apps_config_path, user_config_path=user_config_path
+        )
+        try:
+            config, preview = setup_plan(
+                loader.load_json_config(user_config_path), catalog, edit
+            )
+            require_setup_credentials(edit, preview)
+            _auto_backup(user_config_path)
+            prepare_stack_files(
+                loader.load_json_config(m4b_config_path), catalog, config
+            )
+            config.setdefault("settings", {})["setup_completed"] = True
+            write_json(config, user_config_path, encrypt=True)
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            sys.exit(1)
+        for app in preview["excluded"]:
+            print(f"Excluded {app['name']}: {app['reason']}")
+        print("Setup saved. Run 'm4b stack start' to start the selected apps.")
+        return
+
     _auto_backup(user_config_path)
 
     from money4band.docker.helper import check_docker_ready
@@ -753,6 +815,23 @@ def _cmd_generate(args: argparse.Namespace) -> None:
 
     _ensure_user_config(args, user_config_path)
     _auto_backup(user_config_path)
+    if getattr(args, "yes", False):
+        from money4band.docker.stack_files import prepare_stack_files
+
+        config = loader.load_json_config(user_config_path)
+        catalog = loader.load_app_config_with_overlays(
+            apps_config_path, user_config_path=user_config_path
+        )
+        try:
+            prepare_stack_files(
+                loader.load_json_config(m4b_config_path), catalog, config
+            )
+        except (OSError, ValueError) as exc:
+            print(exc, file=sys.stderr)
+            sys.exit(1)
+        dumper.write_json(config, user_config_path, encrypt=True)
+        print("Deployment files regenerated.")
+        return
     from money4band.docker.generator import main as gen_main
 
     if not gen_main(apps_config_path, m4b_config_path, user_config_path):
@@ -897,25 +976,35 @@ def _cmd_update(args: argparse.Namespace) -> None:
     just_fix_windows_console()
     m4b_config = loader.load_json_config(m4b_config_path)
 
+    if not _update_installation(
+        m4b_config,
+        version=getattr(args, "version", None),
+        force=getattr(args, "force", False),
+    ):
+        raise SystemExit(1)
+
+
+def _update_installation(
+    m4b_config: dict[str, Any], *, version: str | None = None, force: bool = False
+) -> bool:
     from money4band.updater import apply_update, check_for_update
 
-    new_version = getattr(args, "version", None) or check_for_update(m4b_config)
+    new_version = version or check_for_update(m4b_config)
     if not new_version:
         print(f"{Fore.GREEN}M4B is up to date.{Style.RESET_ALL}")
-        return
+        return True
 
     current = m4b_config.get("project", {}).get("project_version", "?")
     print(
         f"{Fore.YELLOW}Update available: v{current} -> v{new_version}{Style.RESET_ALL}"
     )
 
-    force = getattr(args, "force", False)
     if not force:
         from money4band.ui.prompt import ask_question_yn
 
         if not ask_question_yn("Apply update now?", default=False):
             print("Update cancelled.")
-            return
+            return True
 
     print(f"{Fore.CYAN}Applying update to v{new_version}...{Style.RESET_ALL}")
     if apply_update(new_version):
@@ -923,9 +1012,10 @@ def _cmd_update(args: argparse.Namespace) -> None:
             f"{Fore.GREEN}Updated to v{new_version}. "
             f"Please restart M4B.{Style.RESET_ALL}"
         )
-    else:
-        print(f"{Fore.RED}Update failed. See logs for details.{Style.RESET_ALL}")
-        raise SystemExit(1)
+        return True
+
+    print(f"{Fore.RED}Update failed. See logs for details.{Style.RESET_ALL}")
+    return False
 
 
 def _cmd_limit(args: argparse.Namespace) -> None:
@@ -1366,7 +1456,11 @@ def _build_parser() -> argparse.ArgumentParser:
     # ---- subcommands ----
     sub = parser.add_subparsers(dest="command")
 
-    sub.add_parser("setup", help="Run the interactive setup wizard").add_argument(
+    setup_parser = sub.add_parser("setup", help="Run setup")
+    setup_parser.add_argument(
+        "--from-json", help="Read setup choices from a local JSON file"
+    )
+    setup_parser.add_argument(
         "--resume",
         action="store_true",
         default=False,
@@ -1391,6 +1485,9 @@ def _build_parser() -> argparse.ArgumentParser:
     sub.add_parser("status", help="Show running containers and health")
     gen_parser = sub.add_parser(
         "generate", help="Regenerate docker-compose.yaml and .env"
+    )
+    gen_parser.add_argument(
+        "--yes", action="store_true", help="Regenerate without confirmation"
     )
     gen_parser.add_argument(
         "--docs",

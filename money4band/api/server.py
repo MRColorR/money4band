@@ -46,6 +46,7 @@ from money4band.api.router_monitor import router as monitor_router
 from money4band.api.router_notifications import router as notifications_router
 from money4band.api.router_profiles import router as profiles_router
 from money4band.api.router_security import router as security_router
+from money4band.api.router_setup import router as setup_router
 from money4band.api.router_stack import router as stack_router
 from money4band.api.router_system import router as system_router
 from money4band.api.router_update import router as update_router
@@ -353,6 +354,7 @@ async def logout() -> JSONResponse:
 
 # Register modular API routers
 app.include_router(stack_router)
+app.include_router(setup_router)
 app.include_router(config_router)
 app.include_router(apps_router)
 app.include_router(system_router)
