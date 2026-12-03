@@ -91,8 +91,7 @@ its own device ID and persists it in its data directory. Keep
 
 URnetwork requires a one-time Docker authorization for each provider state
 directory. From the stack directory, create `.data/.urnetwork` if needed and
-run the following command before starting the stack. Run it from each instance
-directory for separate multi-proxy devices.
+run the following command before starting the stack.
 
 ```sh
 docker run --rm -it -v "./.data/.urnetwork:/root/.urnetwork" bringyour/community-provider:g4-latest auth
@@ -103,6 +102,10 @@ For binary installations upgraded in place from 5.0.0, update
 `config/catalog/supported/URNETWORK.json` with the bundle from the new
 release's source ZIP before regenerating.
 [URnetwork container instructions](https://hub.docker.com/r/bringyour/community-provider)
+
+URnetwork also documents a SOCKS5 mode in the provider itself. Money4Band
+does not configure that mode. Check reward eligibility before using it.
+[URnetwork provider proxy configuration](https://urnetwork-docs.vercel.app/getting-started/providing/provider-linux#proxy-configuration-optional)
 
 ### Catalog sources
 

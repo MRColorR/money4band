@@ -65,6 +65,9 @@
             "vps": true,
             "vpn": "partial",
             "proxy": "undocumented",
+            "proxy_source": "https://help.proxyrack.com/en/articles/16973950-how-can-i-earn-money-through-your-peer-program",
+            "proxy_notes": "Proxyrack documents direct residential and datacenter Peer connections. Its Peer guide does not establish upstream proxy permission.",
+            "proxy_reviewed": "2026-12-03",
             "mobile": "undocumented",
             "adjacent_ips_accepted": true,
             "adjacent_ips_max": "undocumented",
@@ -82,7 +85,8 @@
             "min_payout": "$5",
             "payout_methods": [
                 "PayPal",
-                "crypto"
+                "gift cards",
+                "wire transfer"
             ],
             "avg_monthly_residential_usd": "0.5-2",
             "avg_monthly_datacenter_usd": "0.2-1"
@@ -90,6 +94,7 @@
         "confidence": "high",
         "sources": [
             "https://help.proxyrack.com/en/articles/6532812-device-limit",
+            "https://help.proxyrack.com/en/articles/6532823-when-will-i-get-my-payout",
             "https://www.proxyrack.com/become-a-peer/",
             "https://hub.docker.com/r/proxyrack/pop"
         ],

@@ -49,7 +49,7 @@
         "official_name": "URnetwork",
         "publisher": "BringYour Inc.",
         "official_url": "https://ur.io",
-        "tos_url": "undocumented",
+        "tos_url": "https://ur.io/terms",
         "status": "active",
         "device_limits": {
             "max_devices_per_account": "undocumented",
@@ -62,12 +62,15 @@
             "vps": "undocumented",
             "vpn": "undocumented",
             "proxy": "undocumented",
+            "proxy_source": "https://urnetwork-docs.vercel.app/getting-started/providing/provider-linux#proxy-configuration-optional",
+            "proxy_notes": "URnetwork documents SOCKS5 through its own provider configuration. Permission for the Money4Band stack tunnel remains unverified.",
+            "proxy_reviewed": "2026-12-03",
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
             "ipv6": "undocumented",
             "geo_restrictions": "none known",
-            "quality_notes": "Supports direct connections and SOCKS5 proxy mode."
+            "quality_notes": "The community provider supports its own SOCKS5 configuration. Check current reward eligibility before using it."
         },
         "docker": {
             "image_official": true,

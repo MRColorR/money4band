@@ -18,7 +18,7 @@ balance, and payout status.
 <!-- BEGIN:APPS_TABLE -->
 | Type | App | M4B Status | Residential | VPS/DC | Devices/Account | Devices/IP | Payout Methods | Est. Monthly (USD) |
 |:----:|-----|:----------:|:-----------:|:------:|:---------------:|:----------:|----------------|:------------------:|
-| [ok] | [**AntGain**](https://link.antgain.app/EYOOXFDK) | [ok] | [ok] | - | - | - | - | - |
+| [ok] | [**AntGain**](https://link.antgain.app/EYOOXFDK) | [ok] | [ok] | [ok] | - | - | - | - |
 | [ok] | [**Bitping**](https://app.bitping.com?r=qm7mIuX3) | [ok] | [ok] | [ok] | - | - | SOL (see dashboard for available currencies) | $0.1-1 |
 | [ok] | [**Earn.FM**](https://earn.fm/ref/MATTTAV6) | [ok] | [ok] | [x] | - | - | PayPal, BTC, LTC, USDT TRC20, gift cards | $0.6-3 |
 | [ok] | [**Honeygain**](https://join.honeygain.com/MINDL15721) | [ok] | [ok] | [x] | 10 | 1 | PayPal (Tipalti), JumpTask credits (GIFQ gift cards or PayPal) | $1-9 |
@@ -28,7 +28,7 @@ balance, and payout status.
 | [ok] | [**Pawns (IPRoyal)**](https://pawns.app/?r=MiNe) | [ok] | [ok] | [x] | Unlimited | 1 | PayPal, crypto, gift cards | $0.5-2 |
 | [ok] | [**ProxyBase**](https://peer.proxybase.org/dashboard/signup?referral=XfOz3zeURm) | [ok] | [ok] | [ok] | - | 1 | - | - |
 | [ok] | [**ProxyLite**](https://proxylite.ru/?r=PJTKXWN3) | [ok] | [ok] | - | - | - | Sberbank (Russia), mobile credit (supported countries), YuMoney, bank cards (Belarus) | - |
-| [ok] | [**Proxyrack Peer Program**](https://peer.proxyrack.com/ref/myoas6qttvhuvkzh8ffx90ns1ouhwgilfgamo5ex) | [ok] | [ok] | [ok] | 500 | - | PayPal, crypto | $0.5-2 |
+| [ok] | [**Proxyrack Peer Program**](https://peer.proxyrack.com/ref/myoas6qttvhuvkzh8ffx90ns1ouhwgilfgamo5ex) | [ok] | [ok] | [ok] | 500 | - | PayPal, gift cards, wire transfer | $0.5-2 |
 | [ok] | [**Repocket**](https://link.repocket.co/hr8i) | [ok] | [ok] | [ok] | - | - | PayPal, crypto | $1-5 |
 | [ok] | [**Titan Network**](https://titannet.io) | [ok] | [ok] | - | - | - | - | - |
 | [ok] | [**TraffMonetizer**](https://traffmonetizer.io/?aff=366499) | [ok] | [ok] | [x] | - | - | USDT (TRC20; check dashboard for other networks), wire transfer ($1,000 minimum) | $0.5-2 |

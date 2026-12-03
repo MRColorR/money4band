@@ -62,6 +62,8 @@
             "vpn": false,
             "proxy": false,
             "proxy_source": "https://peer.proxybase.org/#faq",
+            "proxy_notes": "ProxyBase Peer flags VPN and proxy connections as invalid. Direct server connections have their own published rate.",
+            "proxy_reviewed": "2026-12-03",
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",

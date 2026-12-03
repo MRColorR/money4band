@@ -28,9 +28,18 @@ def assess_proxy_app(app: dict[str, Any], exit_type: str = "mixed") -> ProxyDeci
     source = policy.get("proxy_source") or details.get("tos_url")
     if not isinstance(source, str) or not source.startswith(("https://", "http://")):
         source = None
+    notes = policy.get("proxy_notes")
+    if not isinstance(notes, str) or not notes.strip():
+        notes = None
     if policy.get("proxy") is False:
         return ProxyDecision(
-            "blocked", "proxy use is disabled for this app in the catalog", source
+            "blocked",
+            notes or "proxy use is disabled for this app in the catalog",
+            source,
+        )
+    if policy.get("proxy_supported") is False:
+        return ProxyDecision(
+            "blocked", notes or "Money4Band keeps this tunnel route disabled", source
         )
     network_mode = app.get("compose_config_proxy", {}).get(
         "network_mode", app.get("compose_config", {}).get("network_mode")
@@ -41,17 +50,23 @@ def assess_proxy_app(app: dict[str, Any], exit_type: str = "mixed") -> ProxyDeci
         )
     if exit_type in {"residential", "datacenter"}:
         if policy.get(exit_type) is False:
-            return ProxyDecision("blocked", f"{exit_type} exit IPs are unsupported")
+            return ProxyDecision(
+                "blocked", f"{exit_type} exit IPs are unsupported", source
+            )
         if policy.get("proxy") is True and policy.get(exit_type) is True:
             return ProxyDecision(
-                "verified", f"proxy use and {exit_type} exit IPs are documented"
+                "verified", f"proxy use and {exit_type} exit IPs are documented", source
             )
     elif policy.get("proxy") is True:
         return ProxyDecision(
-            "unverified", "proxy use is documented but the exit IP type is unknown"
+            "unverified",
+            "proxy use is documented but the exit IP type is unknown",
+            source,
         )
     return ProxyDecision(
-        "unverified", "proxy permission or exit IP support is unverified"
+        "unverified",
+        notes or "proxy permission or exit IP support is unverified",
+        source,
     )
 
 

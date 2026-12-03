@@ -187,3 +187,39 @@ def test_start_rejects_missing_configured_instance_before_calling_docker(
     )
     command.assert_not_called()
     assert "configured-but-missing" in capsys.readouterr().out
+
+
+def test_money4band_route_block_is_distinct_from_provider_permission():
+    source = "https://provider.example.invalid/terms"
+    app = _entry(
+        "PROBE",
+        {
+            "proxy": "undocumented",
+            "proxy_supported": False,
+            "proxy_source": source,
+            "proxy_notes": "Money4Band keeps this tunnel route disabled.",
+        },
+    )
+    decision = assess_proxy_app(app, "residential")
+
+    assert decision.status == "blocked"
+    assert decision.reason == "Money4Band keeps this tunnel route disabled."
+    assert decision.source == source
+
+
+def test_unverified_policy_shows_provider_source_without_allowing_verified_mode():
+    source = "https://provider.example.invalid/terms"
+    app = _entry(
+        "PROBE",
+        {
+            "proxy": "undocumented",
+            "residential": True,
+            "proxy_notes": "The provider documents direct home connections.",
+            "proxy_source": source,
+        },
+    )
+    decision = assess_proxy_app(app, "residential")
+
+    assert decision.status == "unverified"
+    assert decision.reason == "The provider documents direct home connections."
+    assert decision.source == source

@@ -68,6 +68,9 @@
             "vps": false,
             "vpn": false,
             "proxy": false,
+            "proxy_source": "https://help.pawns.app/en/articles/8644293-can-i-use-pawns-app-with-vpn-proxies",
+            "proxy_notes": "Pawns.app prohibits proxies and VPNs for Traffic Sharing. Check whether Traffic Sharing is still available for your device.",
+            "proxy_reviewed": "2026-12-03",
             "mobile": true,
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
@@ -96,7 +99,8 @@
             "https://hub.docker.com/r/iproyal/pawns-cli",
             "https://pawns.app/blog/how-to-install-and-run-the-pawns-app-container-in-docker/",
             "https://help.pawns.app/en/articles/8658934-what-are-referral-earnings",
-            "https://pawns.app/terms-of-use/"
+            "https://pawns.app/terms-of-use/",
+            "https://pawns.app/llm-info/"
         ],
         "last_verified": "2026-03-21"
     },
@@ -112,5 +116,5 @@
         "password": "yourIPROYALPAWNSPw"
     },
     "profile": "residential",
-    "additional_details": "Use your account email and password. The Docker CLI has no OTP or API-key option. For the error \"please use SDK or gui app\", contact Pawns support or use the official desktop app."
+    "additional_details": "Pawns.app's public materials conflict on current Traffic Sharing availability. Check your account before relying on Docker earnings. Use your account email and password. The Docker CLI has no OTP or API-key option. For the error \"please use SDK or gui app\", contact Pawns support or use the official desktop app."
 }
