@@ -3,6 +3,7 @@
 import hashlib
 import json
 import os
+import shutil
 import subprocess
 import time
 from unittest.mock import MagicMock, patch
@@ -557,6 +558,116 @@ class TestApplyGitUpdate:
 
         monkeypatch.setattr("money4band.updater.subprocess.run", fail_run)
         assert _apply_git_update("5.1.0") is False
+
+    def test_failed_checkout_restores_changed_user_config(self, tmp_path, monkeypatch):
+        config = tmp_path / "config" / "user-config.json"
+        config.parent.mkdir()
+        original = b'{"settings": {"setup_completed": true},\n"apps": {}}\n'
+        config.write_bytes(original)
+        monkeypatch.setattr("money4band.updater.parent_dir", str(tmp_path))
+
+        def run(cmd, **kwargs):
+            if cmd[1] == "checkout":
+                config.write_bytes(b"interrupted checkout")
+                raise subprocess.CalledProcessError(1, cmd, stderr="checkout failed")
+            return subprocess.CompletedProcess(cmd, 0)
+
+        monkeypatch.setattr("money4band.updater.subprocess.run", run)
+        assert _apply_git_update("5.1.3") is False
+        assert config.read_bytes() == original
+
+    def test_update_keeps_configuration_saved_during_fetch(self, tmp_path, monkeypatch):
+        config = tmp_path / "config" / "user-config.json"
+        config.parent.mkdir()
+        config.write_bytes(b"M4B_ENCRYPTED:older-synthetic")
+        new = b"M4B_ENCRYPTED:newer-synthetic"
+        monkeypatch.setattr("money4band.updater.parent_dir", str(tmp_path))
+
+        def run(cmd, **kwargs):
+            if cmd[1] == "fetch":
+                config.write_bytes(new)
+            return subprocess.CompletedProcess(cmd, 0)
+
+        monkeypatch.setattr("money4band.updater.subprocess.run", run)
+        assert _apply_git_update("5.1.3") is True
+        assert config.read_bytes() == new
+
+    def test_checkout_preserves_unchanged_files_without_rewriting(self, tmp_path):
+        config = tmp_path / "config" / "user-config.json"
+        config.parent.mkdir()
+        config.write_bytes(b"M4B_ENCRYPTED:synthetic-original")
+        os.utime(config, (1_500_000_000, 1_500_000_000))
+        modified = config.stat().st_mtime_ns
+
+        saved = _backup_preserved_files(str(tmp_path))
+        _restore_preserved_files(str(tmp_path), saved)
+
+        assert config.stat().st_mtime_ns == modified
+
+    def test_local_upgrade_and_rollback_preserve_runtime_state(
+        self, tmp_path, monkeypatch
+    ):
+        git_path = shutil.which("git")
+        if git_path is None:
+            pytest.skip("Git is required")
+        released = tmp_path / "releases"
+        released.mkdir()
+        installation = tmp_path / "installation"
+
+        def git(cwd, *args):
+            result = subprocess.run(  # noqa: S603 - uses the resolved Git executable
+                [git_path, *args], cwd=cwd, check=True, capture_output=True, text=True
+            )
+            return result.stdout.strip()
+
+        git(released, "init")
+        git(released, "config", "user.name", "M4B Release Test")
+        git(released, "config", "user.email", "release-fixture@example.invalid")
+        git(released, "config", "commit.gpgsign", "false")
+        (released / ".gitignore").write_text(
+            "config/user-config.json\n.m4b/\nproxies.txt\nm4b_proxy_instances/\n",
+            encoding="utf-8",
+        )
+        shipped_config = released / "config" / "m4b-config.json"
+        shipped_config.parent.mkdir()
+        for version in ("5.1.2", "5.1.3", "5.1.4"):
+            shipped_config.write_text(version, encoding="utf-8")
+            if version == "5.1.4":
+                conflicting_key = released / ".m4b" / "master.key"
+                conflicting_key.parent.mkdir()
+                conflicting_key.write_bytes(b"synthetic-conflict")
+                git(released, "add", "-f", ".m4b/master.key")
+            git(released, "add", ".")
+            git(released, "commit", "-m", version)
+            git(released, "tag", version)
+
+        git(tmp_path, "clone", "--branch", "5.1.2", str(released), str(installation))
+        runtime = {
+            "config/user-config.json": b"M4B_ENCRYPTED:synthetic-original",
+            ".m4b/master.key": b"synthetic-keys",
+            ".m4b/session.salt": b"synthetic-session",
+            "proxies.txt": b"socks5://proxy.example.invalid:1080\n",
+            "m4b_proxy_instances/fixture/.env": b"DEVICE_NAME=synthetic-device\n",
+        }
+        for path, content in runtime.items():
+            state = installation / path
+            state.parent.mkdir(parents=True, exist_ok=True)
+            state.write_bytes(content)
+        monkeypatch.setattr("money4band.updater.parent_dir", str(installation))
+
+        for version, accepted, active in (
+            ("5.1.3", True, "5.1.3"),
+            ("5.1.4", False, "5.1.3"),
+            ("5.1.2", True, "5.1.2"),
+        ):
+            assert apply_update(version) is accepted
+            assert git(installation, "describe", "--tags", "--exact-match") == active
+            assert (installation / "config" / "m4b-config.json").read_text(
+                encoding="utf-8"
+            ) == active
+            assert {
+                path: (installation / path).read_bytes() for path in runtime
+            } == runtime
 
 
 class TestVersionComparisons:

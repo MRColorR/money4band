@@ -236,7 +236,15 @@ def check_update_available(m4b_config_path_or_dict: str | dict[str, Any]) -> Non
 # ---------------------------------------------------------------------------
 
 # Files that MUST be preserved across updates (never overwritten).
-_PRESERVED_FILES = frozenset({"user-config.json", ".env", "proxies.txt"})
+_PRESERVED_FILES = frozenset(
+    {
+        "user-config.json",
+        ".env",
+        "proxies.txt",
+        os.path.join(".m4b", "master.key"),
+        os.path.join(".m4b", "session.salt"),
+    }
+)
 
 _OWNER = "MRColorR"
 _REPO = "money4band"
@@ -361,18 +369,25 @@ def _restore_preserved_files(
 ) -> None:
     """Restore preserved files after an update, preserving original permissions."""
     for rel_path, (content, mode) in saved.items():
-        full_path = os.path.join(base_dir, rel_path)
-        os.makedirs(os.path.dirname(full_path), exist_ok=True)
-        fd = os.open(full_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode)
+        full_path = Path(base_dir, rel_path)
         try:
-            os.write(fd, content)
+            if full_path.read_bytes() == content:
+                if stat.S_IMODE(full_path.stat().st_mode) != mode:
+                    full_path.chmod(mode)
+                continue
+        except FileNotFoundError:
+            pass
+
+        full_path.parent.mkdir(parents=True, exist_ok=True)
+        fd, tmp_name = tempfile.mkstemp(dir=full_path.parent, suffix=".tmp")
+        tmp_path = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "wb") as file:
+                file.write(content)
+            tmp_path.chmod(mode)
+            os.replace(tmp_path, full_path)
         finally:
-            os.close(fd)
-        # os.open()'s mode arg only applies on creation and is masked by
-        # umask; when the install step already wrote a permissive file the
-        # bits above are ignored. Re-apply the saved mode explicitly so a
-        # 0o600 secret cannot be restored world-readable.
-        os.chmod(full_path, mode)
+            tmp_path.unlink(missing_ok=True)
 
 
 def _release_tags(target_version: str) -> tuple[str, str]:
@@ -382,8 +397,6 @@ def _release_tags(target_version: str) -> tuple[str, str]:
 
 def _apply_git_update(target_version: str) -> bool:
     """Update via git fetch + checkout for git clone installs."""
-
-    saved = _backup_preserved_files(parent_dir)
 
     for tag in _release_tags(target_version):
         ref = f"refs/tags/{tag}"
@@ -397,6 +410,9 @@ def _apply_git_update(target_version: str) -> bool:
             )  # noqa: S603
         except subprocess.CalledProcessError as exc:
             logger.debug("Could not fetch %s: %s", ref, exc.stderr)
+        except OSError as exc:
+            logger.error("Could not run Git to fetch the release: %s", exc)
+            return False
         else:
             break
     else:
@@ -404,19 +420,32 @@ def _apply_git_update(target_version: str) -> bool:
         return False
 
     try:
+        saved = _backup_preserved_files(parent_dir)
+    except OSError as exc:
+        logger.error("Could not back up local configuration before the update: %s", exc)
+        return False
+
+    checked_out = False
+    try:
         subprocess.run(
-            ["git", "checkout", "--detach", ref],
+            ["git", "checkout", "--detach", "--no-overwrite-ignore", ref],
             cwd=parent_dir,
             check=True,
             capture_output=True,
             text=True,
         )  # noqa: S603
-    except subprocess.CalledProcessError as e:
-        logger.error("Git update failed: %s", e.stderr)
-        return False
+        checked_out = True
+    except subprocess.CalledProcessError as exc:
+        logger.error("Git update failed: %s", exc.stderr)
+    except OSError as exc:
+        logger.error("Could not run Git to install the release: %s", exc)
 
-    _restore_preserved_files(parent_dir, saved)
-    return True
+    try:
+        _restore_preserved_files(parent_dir, saved)
+    except OSError as exc:
+        logger.error("Could not restore local configuration after checkout: %s", exc)
+        return False
+    return checked_out
 
 
 def _get_binary_asset_name() -> str | None:
