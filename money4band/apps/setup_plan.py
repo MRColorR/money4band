@@ -14,7 +14,7 @@ from money4band.core.loader import get_active_app_categories, get_category_entri
 from money4band.docker.generator import generate_uuid, validate_uuid
 from money4band.network.networker import validate_proxy_url
 from money4band.network.port_manager import assign_app_ports, collect_assigned_ports
-from money4band.network.proxy_policy import assess_proxy_app, proxy_deployment_decision
+from money4band.network.proxy_policy import proxy_deployment_decision
 
 
 class AppEdit(BaseModel):
@@ -25,7 +25,7 @@ class AppEdit(BaseModel):
 class SetupEdit(BaseModel):
     mode: Literal["direct", "proxy"] | None = None
     exit_ip_type: Literal["residential", "datacenter", "mixed"] | None = None
-    filter: Literal["verified", "all"] | None = None
+    filter: Literal["verified", "all", "include_restricted"] | None = None
     device_name: str | None = None
     proxy_urls: list[SecretStr] | None = Field(default=None, max_length=100)
     apps: dict[str, AppEdit] = Field(default_factory=dict)
@@ -147,12 +147,11 @@ def setup_plan(
                             instance_number=0,
                             reserved_ports=reservations,
                         )
-        decision = assess_proxy_app(app, exit_type)
-        deployment = proxy_deployment_decision(app, exit_type, app_filter)
+        decision = proxy_deployment_decision(app, exit_type, app_filter)
         if enabled and current.get("enabled"):
-            if deployment.status == "blocked":
-                excluded.append({"name": name, "reason": deployment.reason})
-            elif decision.status == "unverified":
+            if decision.status == "blocked":
+                excluded.append({"name": name, "reason": decision.reason})
+            elif decision.status in {"unverified", "restricted"}:
                 warnings.append(f"{name}: {decision.reason}")
         apps.append(
             {
@@ -180,9 +179,7 @@ def setup_plan(
                     "reason": decision.reason if enabled else "",
                     "source": decision.source if enabled else None,
                 },
-                "visible": not enabled
-                or app_filter == "all"
-                or decision.status == "verified",
+                "visible": not enabled or decision.status != "blocked",
             }
         )
     return config, {
@@ -191,7 +188,7 @@ def setup_plan(
             "mode": "proxy" if enabled else "direct",
             "exit_ip_type": exit_type,
             "proxy_count": len(urls),
-            "filter": app_filter if enabled or "app_filter" in proxies else "verified",
+            "filter": app_filter,
         },
         "apps": apps,
         "excluded": excluded,

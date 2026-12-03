@@ -120,11 +120,12 @@
               </label>
               <label>Show in app selection
                 <select id="setup-filter">
-                  <option value="verified">Only apps with verified proxy permission</option>
-                  <option value="all">All apps (advanced)</option>
+                  <option value="all">Hide restricted apps</option>
+                  <option value="include_restricted">All apps</option>
+                  <option value="verified" hidden>Verified only (saved preference)</option>
                 </select>
               </label>
-              <p>Provider restrictions and supported IP types apply to each app. Apps blocked for the chosen route will be excluded from a proxy stack.</p>
+              <p>All apps includes provider-restricted apps with warnings. Apps without a supported tunnel route are unavailable.</p>
             </div>
             <div class="actions"><button type="submit">Choose apps</button></div>
           </section>

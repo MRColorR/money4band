@@ -9,6 +9,15 @@ Route one stack through a proxy or give each instance its own proxy.
 Each proxy provides an exit IP for a stack. Check each provider's terms for
 proxy use and device or IP limits before enabling that app in a proxied stack.
 
+After choosing your proxy addresses and exit IP type, choose **Hide restricted apps**
+to omit apps with a documented restriction, or **All apps** to include them with
+provider warnings. Both choices show apps with unverified rules and exclude apps
+without a supported tunnel route. Review any warnings before saving.
+
+For the local setup API or `m4b setup --from-json`, use
+`"filter": "include_restricted"` to select **All apps**. Existing configs and
+requests using `"filter": "all"` keep the behavior of **Hide restricted apps**.
+
 ## Single Proxy
 
 Configure a single proxy in the interactive setup or directly in your config:

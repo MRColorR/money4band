@@ -59,3 +59,42 @@ def test_config_view_masks_every_proxy_url():
     assert _mask_dict(
         {"proxies": {"urls": ["socks5://dummy:dummy@127.0.0.1:1234"]}}
     ) == {"proxies": {"urls": ["****"]}}
+
+
+@pytest.mark.parametrize("app_filter", [None, "all", "include_restricted"])
+def test_setup_filters_provider_rules_and_always_hides_unsupported_routes(app_filter):
+    catalog = {
+        "supported": {
+            "active": True,
+            "entries": [
+                _entry("RESTRICTED", {"proxy": False}),
+                _entry("BROKEN", {"proxy": False}, "bridge"),
+                _entry("UNKNOWN", {}),
+            ],
+        }
+    }
+    saved = {
+        "apps": {
+            name: {"enabled": True} for name in ("restricted", "broken", "unknown")
+        }
+    }
+    _, preview = setup_plan(
+        saved,
+        catalog,
+        SetupEdit(
+            mode="proxy",
+            filter=app_filter,
+            proxy_urls=["socks5://127.0.0.1:1234"],
+        ),
+    )
+    include = app_filter == "include_restricted"
+    assert [app["name"] for app in preview["apps"] if app["visible"]] == (
+        ["restricted", "unknown"] if include else ["unknown"]
+    )
+    assert {app["name"] for app in preview["excluded"]} == (
+        {"broken"} if include else {"restricted", "broken"}
+    )
+    assert (
+        any("Provider restriction" in warning for warning in preview["warnings"])
+        == include
+    )

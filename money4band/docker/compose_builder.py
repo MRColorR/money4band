@@ -163,7 +163,11 @@ def assemble_docker_compose(
             if decision.status == "blocked":
                 print(f"Proxy deployment excludes {name}: {decision.reason}.")
             elif decision.status == "unverified":
-                print(f"Proxy route for {name} is unverified: {decision.reason}.")
+                print(f"Proxy route for {name} is unverified: {decision.reason}")
+            elif decision.status == "restricted":
+                print(f"Proxy deployment includes {name}. {decision.reason}")
+                if decision.source:
+                    print(f"  Provider source: {decision.source}")
 
         services = {}
         service_profiles: dict[str, str] = {}

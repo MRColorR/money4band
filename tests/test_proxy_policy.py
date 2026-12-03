@@ -223,3 +223,36 @@ def test_unverified_policy_shows_provider_source_without_allowing_verified_mode(
     assert decision.status == "unverified"
     assert decision.reason == "The provider documents direct home connections."
     assert decision.source == source
+
+
+@pytest.mark.parametrize("first_rule", [{"proxy": False}, {"datacenter": False}])
+def test_explicit_proxy_override_preserves_tunnel_guard_in_compose_and_start(
+    tmp_path, first_rule
+):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    m4b, catalog, user = _make_configs(tmp_path)
+    catalog["supported"]["entries"] = [
+        _entry("RESTRICTED", first_rule),
+        _entry("BAD_ROUTE", {"proxy": False}, "bridge"),
+        _entry("DISABLED_ROUTE", {"proxy": False, "proxy_supported": False}),
+    ]
+    user["apps"] = {
+        name: {"enabled": True}
+        for name in ("restricted", "bad_route", "disabled_route")
+    }
+    user["proxies"].update(
+        enabled=True, app_filter="include_restricted", exit_ip_type="datacenter"
+    )
+    path = tmp_path / "docker-compose.yaml"
+    with patch(
+        "money4band.docker.compose_builder.check_img_arch_support", return_value=True
+    ):
+        assemble_docker_compose(m4b, catalog, user, str(path))
+    services = yaml.safe_load(path.read_text())["services"]
+    assert services["restricted"]["network_mode"] == "service:proxy"
+    assert {"bad_route", "disabled_route"}.isdisjoint(services)
+    check_proxy_compose(path, catalog, user)
+    user["proxies"]["app_filter"] = "all"
+    with pytest.raises(ProxyPolicyError, match="restricted"):
+        check_proxy_compose(path, catalog, user)

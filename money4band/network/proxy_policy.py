@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
@@ -17,9 +17,10 @@ class ProxyPolicyError(ValueError):
 
 @dataclass(frozen=True)
 class ProxyDecision:
-    status: Literal["verified", "unverified", "blocked"]
+    status: Literal["verified", "unverified", "restricted", "blocked"]
     reason: str
     source: str | None = None
+    provider_restricted: bool = False
 
 
 def assess_proxy_app(app: dict[str, Any], exit_type: str = "mixed") -> ProxyDecision:
@@ -31,12 +32,6 @@ def assess_proxy_app(app: dict[str, Any], exit_type: str = "mixed") -> ProxyDeci
     notes = policy.get("proxy_notes")
     if not isinstance(notes, str) or not notes.strip():
         notes = None
-    if policy.get("proxy") is False:
-        return ProxyDecision(
-            "blocked",
-            notes or "proxy use is disabled for this app in the catalog",
-            source,
-        )
     if policy.get("proxy_supported") is False:
         return ProxyDecision(
             "blocked", notes or "Money4Band keeps this tunnel route disabled", source
@@ -48,10 +43,20 @@ def assess_proxy_app(app: dict[str, Any], exit_type: str = "mixed") -> ProxyDeci
         return ProxyDecision(
             "blocked", "the app has no Compose route to the proxy tunnel"
         )
+    if policy.get("proxy") is False:
+        return ProxyDecision(
+            "blocked",
+            notes or "proxy use is disabled for this app in the catalog",
+            source,
+            provider_restricted=True,
+        )
     if exit_type in {"residential", "datacenter"}:
         if policy.get(exit_type) is False:
             return ProxyDecision(
-                "blocked", f"{exit_type} exit IPs are unsupported", source
+                "blocked",
+                f"{exit_type} exit IPs are unsupported",
+                source,
+                provider_restricted=True,
             )
         if policy.get("proxy") is True and policy.get(exit_type) is True:
             return ProxyDecision(
@@ -74,6 +79,12 @@ def proxy_deployment_decision(
     app: dict[str, Any], exit_type: str, app_filter: str
 ) -> ProxyDecision:
     decision = assess_proxy_app(app, exit_type)
+    if app_filter == "include_restricted" and decision.provider_restricted:
+        return replace(
+            decision,
+            status="restricted",
+            reason="Provider restriction: " + decision.reason,
+        )
     if app_filter == "verified" and decision.status == "unverified":
         return ProxyDecision(
             "blocked", "Verified apps only: " + decision.reason, decision.source

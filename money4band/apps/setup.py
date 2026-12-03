@@ -68,6 +68,7 @@ from money4band.network.port_manager import (  # noqa: F401
 from money4band.network.proxy_policy import (
     ProxyPolicyError,
     assess_proxy_app,
+    proxy_deployment_decision,
     proxy_plan,
     require_proxy_app,
 )
@@ -240,18 +241,29 @@ def _choose_connection(
                 exit_type = exit_types.get(option, exit_type)
                 step += 1
         else:
+            default = "h"
+            if saved.get("enabled"):
+                default = {"verified": "v", "include_restricted": "i"}.get(
+                    saved.get("app_filter"), "h"
+                )
             option = (
                 input(
-                    "Apps: [V]erified proxy permission, [A]ll apps, or /back (default: V): "
+                    "Apps: [H]ide restricted apps, [I]nclude all apps, "
+                    f"or /back (default: {default.upper()}): "
                 )
                 .strip()
                 .lower()
-                or "v"
+                or default
             )
             if option == "/back":
                 step -= 1
-            elif option == "a":
+            elif option in {"h", "a"}:
                 return proxies, exit_type, "all"
+            elif option in {"i", "all"}:
+                print(
+                    "All apps includes provider-restricted apps. Review their warnings before saving."
+                )
+                return proxies, exit_type, "include_restricted"
             elif option == "v":
                 if any(
                     assess_proxy_app(app, exit_type).status == "verified"
@@ -267,8 +279,6 @@ def _choose_connection(
 def _visible_catalog(
     catalog: dict[str, Any], exit_type: str, app_filter: str
 ) -> dict[str, Any]:
-    if app_filter != "verified":
-        return catalog
     return {
         **catalog,
         **{
@@ -277,7 +287,8 @@ def _visible_catalog(
                 "entries": [
                     app
                     for app in loader.get_category_entries(catalog, category)
-                    if assess_proxy_app(app, exit_type).status == "verified"
+                    if proxy_deployment_decision(app, exit_type, app_filter).status
+                    != "blocked"
                 ],
             }
             for category in loader.get_active_app_categories(catalog)
@@ -387,12 +398,16 @@ def main(
         proxy_urls, exit_type, app_filter = connection
         proxy_settings = user_config.setdefault("proxies", {})
         proxy_settings["enabled"] = bool(proxy_urls)
-        proxy_settings["exit_ip_type"] = exit_type
-        proxy_settings["app_filter"] = app_filter
         if proxy_urls:
+            proxy_settings["exit_ip_type"] = exit_type
+            proxy_settings["app_filter"] = app_filter
             proxy_settings["urls"] = proxy_urls
             proxy_settings["url"] = proxy_urls[-1]
-        visible_catalog = _visible_catalog(app_config, exit_type, app_filter)
+        visible_catalog = (
+            _visible_catalog(app_config, exit_type, app_filter)
+            if proxy_urls
+            else app_config
+        )
 
         if resume and completed:
             print(
@@ -463,9 +478,16 @@ def main(
                 continue
             proxy_urls, exit_type, app_filter = connection
             proxy_settings["enabled"] = bool(proxy_urls)
-            proxy_settings["exit_ip_type"] = exit_type
-            proxy_settings["app_filter"] = app_filter
-            visible_catalog = _visible_catalog(app_config, exit_type, app_filter)
+            if proxy_urls:
+                proxy_settings["exit_ip_type"] = exit_type
+                proxy_settings["app_filter"] = app_filter
+                proxy_settings["urls"] = proxy_urls
+                proxy_settings["url"] = proxy_urls[-1]
+            visible_catalog = (
+                _visible_catalog(app_config, exit_type, app_filter)
+                if proxy_urls
+                else app_config
+            )
 
         _print_step(5, "Generating deployment files")
         if proxy_urls:

@@ -163,7 +163,10 @@
     input.checked = settings.enabled ?? Boolean(app.enabled);
     label.append(input, document.createTextNode(app.display_name || app.name));
     item.append(label);
-    if (eligibility.reason) item.append(element("p", eligibility.reason));
+    if (eligibility.reason) {
+      const prefix = eligibility.status === "unverified" ? "Unverified: " : "";
+      item.append(element("p", prefix + eligibility.reason));
+    }
     if (/^https?:\/\//i.test(eligibility.source || "")) {
       const source = element("a", "Provider rules");
       source.href = eligibility.source;
@@ -184,11 +187,11 @@
 
   function renderChoices(preview) {
     const apps = (preview.apps || []).filter((app) => app.visible !== false);
-    const allApps = get("#setup-filter").value === "all";
+    const verifiedOnly = get("#setup-filter").value === "verified";
     get("#setup-app-list").replaceChildren(...apps.map(appChoice));
     display("#setup-app-info",
-      apps.length ? "" : proxyMode() && !allApps
-        ? "No apps have verified permission for this route. Go back to change the exit IP type or choose All apps."
+      apps.length ? "" : proxyMode() && verifiedOnly
+        ? "No apps have verified permission for this route. Go back to choose another app filter."
         : "No apps are available for this setup.");
   }
 
@@ -235,7 +238,7 @@
       get('input[name="connection"][value="' + (isProxy ? "proxy" : "direct") + '"]').checked = true;
       get("#setup-device").value = baseSetup.device_name || "";
       get("#setup-exit-type").value = connection.exit_ip_type || "mixed";
-      get("#setup-filter").value = connection.filter || "verified";
+      get("#setup-filter").value = connection.filter || "all";
       display("#saved-proxy-count", count ? count + " saved. Leave the address fields blank to keep the saved list. Enter a replacement list to change it." : "");
       get("#setup-proxy-list").replaceChildren();
       addProxyInput("", false);
