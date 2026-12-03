@@ -11,6 +11,7 @@ from colorama import Fore, Style, just_fix_windows_console
 from money4band.core import loader
 from money4band.docker.helper import (
     check_required_files,
+    compose_project_conflicts,
     create_docker_group_if_needed,
     get_compose_project_name,
     is_user_in_docker_group,
@@ -79,6 +80,11 @@ def stop_stack(
         # Build the docker compose command, adding -p flag if project_name was found
         command = ["docker", "compose"]
 
+        if project_name and compose_project_conflicts(
+            project_name, compose_dir, use_sudo=use_sudo
+        ):
+            print(f"Docker project '{project_name}' belongs to another installation.")
+            return False
         if project_name:
             command.extend(["-p", project_name])
             logger.info(
@@ -223,7 +229,13 @@ def stop_all_stacks(
             pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
 
 
-def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> bool:
+def main(
+    app_config_path: str,
+    m4b_config_path: str,
+    user_config_path: str,
+    *,
+    skip_questions: bool = False,
+) -> bool:
     """Menu/CLI entry - returns False on failure so the CLI can exit 1."""
     cls()
     try:
@@ -249,6 +261,7 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
         return stop_all_stacks(
             main_compose_file=compose_files or "./docker-compose.yaml",
             main_instance_name=base_instance_name,
+            skip_questions=skip_questions,
         )
     except FileNotFoundError as e:
         logger.error(f"File not found: {str(e)}")

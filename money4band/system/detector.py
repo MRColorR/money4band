@@ -192,7 +192,8 @@ def calculate_resource_limits(
         resource_limits[f"app_cpu_limit_{tier}"] = cpu
 
     user_config.setdefault("resource_limits", {}).update(resource_limits)
-    write_json(user_config, user_config_path_or_dict)
+    if isinstance(user_config_path_or_dict, str):
+        write_json(user_config, user_config_path_or_dict)
     logger.debug(
         "Resource limits updated (profile=%s, base_ram=%.0f MB, base_cpu=%.1f)",
         get_active_profile(user_config),

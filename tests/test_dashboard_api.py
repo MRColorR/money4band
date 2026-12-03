@@ -3,45 +3,149 @@
 from __future__ import annotations
 
 import collections
+import subprocess
 import time
 from contextlib import contextmanager
 from unittest import mock
 
 import pytest
 
+from money4band.api import _deps
 from money4band.api.server import _ALLOWED_ACTIONS, app
+from money4band.network.proxy_policy import ProxyPolicyError
+
+MAIN_ID = "a" * 64
+PROXY_ID = "b" * 64
+FOREIGN_ID = "c" * 64
+
+
+def _docker_result(stdout="", returncode=0):
+    return subprocess.CompletedProcess(["docker"], returncode, stdout, "")
+
+
+def _row(container_id, name, project, service, *, working_dir="", state="running"):
+    return "\t".join(
+        (
+            container_id,
+            name,
+            "Up 2 hours",
+            state,
+            "80/tcp",
+            project,
+            service,
+            working_dir,
+        )
+    )
 
 
 @pytest.fixture
-def client():
-    import money4band.api.server as api
-
-    # Ensure auth is disabled for these basic endpoint tests.
-    saved = api._api_key
-    api._api_key = ""
+def client(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 
-    c = TestClient(app)
-    yield c
-    api._api_key = saved
+    import money4band.api.server as api
+
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "user-config.json").write_text("{}", encoding="utf-8")
+    (config / "m4b-config.json").write_text(
+        '{"project":{"compose_project_name":"configured"}}', encoding="utf-8"
+    )
+    (tmp_path / ".env.meta").write_text(
+        "COMPOSE_PROJECT_NAME=managed\n", encoding="utf-8"
+    )
+    monkeypatch.setattr(_deps, "_paths", _deps.ConfigPaths())
+    monkeypatch.setattr(api, "_config_dir", "")
+    monkeypatch.setattr(api, "_api_key", "")
+    api.configure(str(config), base_dir=str(tmp_path))
+    return TestClient(app)
 
 
 class TestDashboardAPI:
-    def test_get_status(self, client):
-        docker_output = "container1\tUp 2 hours\trunning\t0.0.0.0:8080->80/tcp"
-        with mock.patch("money4band.api.server._run_docker") as m:
-            m.return_value = mock.Mock(returncode=0, stdout=docker_output)
+    def test_get_status_lists_exact_owned_projects_with_safe_routes(
+        self, client, tmp_path
+    ):
+        proxy = tmp_path / "m4b_proxy_instances" / "managed_proxy"
+        proxy.mkdir(parents=True)
+        (proxy / "docker-compose.yaml").write_text("services: {}", encoding="utf-8")
+        (proxy / ".env").write_text(
+            "COMPOSE_PROJECT_NAME=managed_proxy\n"
+            "STACK_PROXY_URL=socks5://example.invalid:1080\n",
+            encoding="utf-8",
+        )
+        docker_output = "\n".join(
+            (
+                _row(
+                    MAIN_ID,
+                    "container1",
+                    "managed",
+                    "bitping",
+                    working_dir=str(tmp_path),
+                ),
+                _row(
+                    PROXY_ID,
+                    "container2",
+                    "managed_proxy",
+                    "proxy",
+                    working_dir=str(proxy),
+                ),
+                _row(FOREIGN_ID, "outside", "managed_proxy2", "proxy"),
+                _row(
+                    FOREIGN_ID,
+                    "same-project",
+                    "managed",
+                    "bitping",
+                    working_dir=str(tmp_path / "other"),
+                ),
+            )
+        )
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = _docker_result(docker_output)
             resp = client.get("/api/status")
+
         assert resp.status_code == 200
         data = resp.json()
         assert data["docker_available"] is True
-        assert len(data["containers"]) == 1
-        assert data["containers"][0]["name"] == "container1"
+        assert [
+            (row["name"], row["project"], row["service"], row["route"])
+            for row in data["containers"]
+        ] == [
+            ("container1", "managed", "bitping", "Direct"),
+            ("container2", "managed_proxy", "proxy", "Proxy 1"),
+        ]
         assert data["containers"][0]["state"] == "running"
+        assert "example.invalid" not in resp.text
+
+    def test_root_project_proxy_service_marks_the_route(self, client):
+        docker_output = "\n".join(
+            (
+                _row(MAIN_ID, "container1", "managed", "bitping"),
+                _row(PROXY_ID, "tunnel", "managed", "proxy"),
+            )
+        )
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = _docker_result(docker_output)
+            resp = client.get("/api/status")
+        assert [row["route"] for row in resp.json()["containers"]] == [
+            "Proxy 1",
+            "Proxy 1",
+        ]
+
+    def test_missing_metadata_falls_back_to_configured_project(self, client, tmp_path):
+        (tmp_path / ".env.meta").unlink()
+        docker_output = "\n".join(
+            (
+                _row(MAIN_ID, "ours", "configured", "bitping"),
+                _row(FOREIGN_ID, "outside", "money4band", "bitping"),
+            )
+        )
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = _docker_result(docker_output)
+            resp = client.get("/api/status")
+        assert [row["name"] for row in resp.json()["containers"]] == ["ours"]
 
     def test_get_status_docker_error(self, client):
         with mock.patch("money4band.api.server._run_docker") as m:
-            m.return_value = mock.Mock(returncode=1, stdout="", stderr="")
+            m.return_value = _docker_result(returncode=1)
             resp = client.get("/api/status")
         assert resp.status_code == 200
         data = resp.json()
@@ -49,37 +153,169 @@ class TestDashboardAPI:
         assert data["containers"] == []
 
     def test_get_health(self, client):
-        ps_out = "abc123\ndef456"
-        inspect_out = (
-            '{"name":"/c1","running":true,"health":"healthy","restarts":0}\n'
-            '{"name":"/c2","running":false,"health":"none","restarts":3}'
+        ps_out = "\n".join(
+            (
+                _row(MAIN_ID, "c1", "managed", "bitping"),
+                _row(FOREIGN_ID, "outside", "managed-other", "bitping"),
+            )
         )
-        with mock.patch("money4band.api.server._run_docker") as m:
-            m.side_effect = [
-                mock.Mock(returncode=0, stdout=ps_out),
-                mock.Mock(returncode=0, stdout=inspect_out),
-            ]
+        inspect_out = '{"name":"/c1","running":true,"health":"healthy","restarts":0}'
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.side_effect = [_docker_result(ps_out), _docker_result(inspect_out)]
             resp = client.get("/api/health")
-        data = resp.json()
-        assert len(data) == 2
-        assert data[0]["name"] == "c1"  # leading / stripped
-        assert data[0]["running"] is True
+        assert resp.json() == [
+            {"name": "c1", "running": True, "health": "healthy", "restarts": 0}
+        ]
+        inspect_args = run.await_args_list[1].args
+        assert inspect_args[0] == "inspect"
+        assert inspect_args[-1] == MAIN_ID
+        assert FOREIGN_ID not in inspect_args
 
-    def test_get_stats(self, client):
+    def test_get_stats_requests_only_owned_running_ids(self, client):
+        ps_out = "\n".join(
+            (
+                _row(MAIN_ID, "container1", "managed", "bitping"),
+                _row(PROXY_ID, "stopped", "managed", "proxyrack", state="exited"),
+                _row(FOREIGN_ID, "outside", "managed-other", "bitping"),
+            )
+        )
         docker_output = "container1\t5.23%\t50MiB / 512MiB\t9.77%"
-        with mock.patch("money4band.api.server._run_docker") as m:
-            m.return_value = mock.Mock(returncode=0, stdout=docker_output)
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.side_effect = [_docker_result(ps_out), _docker_result(docker_output)]
             resp = client.get("/api/stats")
-        data = resp.json()
-        assert len(data) == 1
-        assert data[0]["cpu_percent"] == "5.23%"
+        assert len(resp.json()) == 1
+        assert resp.json()[0]["cpu_percent"] == "5.23%"
+        stats_args = run.await_args_list[1].args
+        assert stats_args[0] == "stats"
+        assert stats_args[-1] == MAIN_ID
+        assert PROXY_ID not in stats_args
+        assert FOREIGN_ID not in stats_args
 
-    def test_container_action_start(self, client):
-        with mock.patch("money4band.api.server._run_docker") as m:
-            m.return_value = mock.Mock(returncode=0)
+    def test_no_owned_running_ids_does_not_run_host_wide_stats(self, client):
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = _docker_result(
+                _row(FOREIGN_ID, "outside", "foreign", "bitping")
+            )
+            resp = client.get("/api/stats")
+        assert resp.json() == []
+        assert run.await_count == 1
+
+    def test_container_action_start_uses_exact_owned_id(self, client, tmp_path):
+        with (
+            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch("money4band.docker.start.check_saved_proxy_stacks") as check,
+        ):
+            run.side_effect = [
+                _docker_result(_row(MAIN_ID, "my_container", "managed", "bitping")),
+                _docker_result(),
+            ]
             resp = client.post("/api/action/my_container/start")
         assert resp.status_code == 200
         assert resp.json()["action"] == "start"
+        assert run.await_args_list[-1].args == ("start", MAIN_ID)
+        check.assert_called_once_with(
+            str(tmp_path / "config" / "m4b-config.json"),
+            str(tmp_path / "config" / "user-config.json"),
+            base_dir=str(tmp_path),
+        )
+
+    @pytest.mark.parametrize("target", ["foreign", FOREIGN_ID, MAIN_ID[:12]])
+    def test_container_action_cannot_select_unowned_container_or_id_prefix(
+        self, client, target
+    ):
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = _docker_result(
+                "\n".join(
+                    (
+                        _row(MAIN_ID, "owned", "managed", "bitping"),
+                        _row(FOREIGN_ID, "foreign", "managed-other", "bitping"),
+                    )
+                )
+            )
+            resp = client.post(f"/api/action/{target}/stop")
+        assert resp.status_code == 404
+        assert run.await_count == 1
+
+    @pytest.mark.parametrize("action", ["start", "restart"])
+    def test_proxy_policy_refuses_container_start_and_restart(self, client, action):
+        with (
+            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch(
+                "money4band.docker.start.check_saved_proxy_stacks",
+                side_effect=ProxyPolicyError("bitping: unsupported exit IP"),
+            ),
+        ):
+            run.return_value = _docker_result(
+                _row(MAIN_ID, "owned", "managed", "bitping")
+            )
+            response = client.post(f"/api/action/{MAIN_ID}/{action}")
+        assert response.status_code == 409
+        assert response.json()["detail"] == "bitping: unsupported exit IP"
+        assert run.await_count == 1
+
+    def test_restart_cannot_reuse_old_proxy_container_after_switch_to_direct(
+        self, client, tmp_path
+    ):
+        (tmp_path / "docker-compose.yaml").write_text(
+            "services: {bitping: {}}", encoding="utf-8"
+        )
+        docker_output = "\n".join(
+            (
+                _row(MAIN_ID, "old-client", "managed", "bitping"),
+                _row(PROXY_ID, "old-tunnel", "managed", "proxy"),
+            )
+        )
+        with (
+            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch("money4band.docker.start.check_saved_proxy_stacks"),
+        ):
+            run.return_value = _docker_result(docker_output)
+            response = client.post(f"/api/action/{MAIN_ID}/restart")
+        assert response.status_code == 409
+        assert run.await_count == 1
+
+    def test_restart_cannot_start_proxy_instance_removed_from_configuration(
+        self, client, tmp_path
+    ):
+        (tmp_path / "config" / "user-config.json").write_text(
+            '{"proxies": {"instance_projects": []}}', encoding="utf-8"
+        )
+        proxy = tmp_path / "m4b_proxy_instances" / "managed_proxy"
+        proxy.mkdir(parents=True)
+        (proxy / "docker-compose.yaml").write_text(
+            "services: {proxy: {}, bitping: {network_mode: 'service:proxy'}}",
+            encoding="utf-8",
+        )
+        (proxy / ".env.meta").write_text(
+            "COMPOSE_PROJECT_NAME=managed_proxy", encoding="utf-8"
+        )
+        with (
+            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch("money4band.docker.start.check_saved_proxy_stacks"),
+        ):
+            run.return_value = _docker_result(
+                _row(MAIN_ID, "old-client", "managed_proxy", "bitping")
+            )
+            response = client.post(f"/api/action/{MAIN_ID}/restart")
+        assert response.status_code == 409
+        assert run.await_count == 1
+
+    def test_stop_available_even_if_the_proxy_policy_fails(self, client):
+        with (
+            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch(
+                "money4band.docker.start.check_saved_proxy_stacks",
+                side_effect=ProxyPolicyError("unused conflict"),
+            ) as check,
+        ):
+            run.side_effect = [
+                _docker_result(_row(MAIN_ID, "owned", "managed", "bitping")),
+                _docker_result(),
+            ]
+            response = client.post(f"/api/action/{MAIN_ID}/stop")
+        check.assert_not_called()
+        assert response.status_code == 200
+        assert run.await_args_list[-1].args == ("stop", MAIN_ID)
 
     def test_container_action_invalid(self, client):
         resp = client.post("/api/action/my_container/delete")

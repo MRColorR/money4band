@@ -18,6 +18,7 @@ from money4band.docker.compose_builder import (
     split_image_ref,
     substitute_port_placeholders,
 )
+from money4band.network.proxy_policy import ProxyPolicyError
 
 
 class TestSplitImageRef:
@@ -129,6 +130,7 @@ def _make_configs(tmp_path: Path) -> tuple[dict, dict, dict]:
                         "image": "fazalfarhan01/earnapp:lite",
                         "restart": "unless-stopped",
                     },
+                    "compose_config_proxy": {"network_mode": "service:proxy"},
                     "profile": "residential",
                 },
             ],
@@ -419,6 +421,11 @@ def test_traffmonetizer_selects_native_image_and_keeps_identity(
         ]
     }
     out = tmp_path / "docker-compose.yaml"
+    if proxy:
+        with pytest.raises(ProxyPolicyError, match="traffmonetizer"):
+            assemble_docker_compose(m4b, catalog, user, str(out), is_main_instance=True)
+        assert not out.exists()
+        return
     with patch("money4band.docker.checker.fetch_docker_tags", return_value=tags):
         assemble_docker_compose(m4b, catalog, user, str(out), is_main_instance=True)
     service = yaml.safe_load(out.read_text())["services"]["traffmonetizer"]
@@ -427,4 +434,4 @@ def test_traffmonetizer_selects_native_image_and_keeps_identity(
     assert "HOME=/var/lib/tm" in service["environment"]
     assert ".data/.traffmonetizer:/var/lib/tm" in service["volumes"]
     assert service["command"][-2:] == ["start", "accept"]
-    assert (service.get("network_mode") == "service:proxy") is proxy
+    assert "network_mode" not in service

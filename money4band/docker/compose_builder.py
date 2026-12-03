@@ -37,6 +37,11 @@ from money4band.core.loader import (
 from money4band.docker.checker import check_img_arch_support, get_compatible_tag
 from money4band.docker.helper import show_spinner
 from money4band.network import http_client
+from money4band.network.proxy_policy import (
+    blocked_proxy_apps,
+    proxy_plan,
+    require_proxy_app,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -151,6 +156,14 @@ def assemble_docker_compose(
             "default_docker_platform", "linux/amd64"
         )
         proxy_enabled = user_config["proxies"].get("enabled", False)
+        plan = proxy_plan(app_config, user_config)
+        require_proxy_app(plan)
+        blocked = blocked_proxy_apps(plan)
+        for name, decision in plan.items():
+            if decision.status == "blocked":
+                print(f"Proxy deployment excludes {name}: {decision.reason}.")
+            elif decision.status == "unverified":
+                print(f"Proxy route for {name} is unverified: {decision.reason}.")
 
         services = {}
         service_profiles: dict[str, str] = {}
@@ -163,6 +176,8 @@ def assemble_docker_compose(
         for category in apps_categories:
             for app in get_category_entries(app_config, category):
                 app_name = app["name"].lower()
+                if app_name in blocked:
+                    continue
                 user_app_config = user_config["apps"].get(app_name, {})
                 if user_app_config.get("enabled"):
                     # Copy the app's compose configuration to avoid modifying the original

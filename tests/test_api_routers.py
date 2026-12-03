@@ -1119,9 +1119,16 @@ class TestDockerErrorLeakage:
             stdout="",
             stderr=self._LEAKY_STDERR,
         )
+        listed = subprocess.CompletedProcess(
+            args=["docker", "ps"],
+            returncode=0,
+            stdout=f"{'a' * 64}\thoneygain\tExited\texited\t\tmoney4band\thoneygain\t",
+            stderr="",
+        )
         with (
             caplog.at_level("ERROR"),
-            patch("money4band.api.server._run_docker", return_value=failed),
+            patch("money4band.api.server._run_docker", side_effect=[listed, failed]),
+            patch("money4band.docker.start.check_saved_proxy_stacks"),
         ):
             resp = client.post("/api/action/honeygain/restart")
 

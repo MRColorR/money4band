@@ -47,7 +47,7 @@
         "official_name": "ProxyBase",
         "publisher": "ProxyBase",
         "official_url": "https://peer.proxybase.org/",
-        "tos_url": "undocumented",
+        "tos_url": "https://peer.proxybase.org/terms.html",
         "status": "active",
         "device_limits": {
             "max_devices_per_account": "undocumented",
@@ -61,6 +61,7 @@
             "vps": true,
             "vpn": false,
             "proxy": false,
+            "proxy_source": "https://peer.proxybase.org/#faq",
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",

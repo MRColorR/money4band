@@ -87,16 +87,22 @@ class TestUpdateMultiproxyInstances:
         catalog = {
             "supported": {
                 "active": True,
-                "entries": [{"name": "PROBE", "profile": "universal"}],
+                "entries": [
+                    {
+                        "name": "PROBE",
+                        "profile": "universal",
+                        "compose_config_proxy": {"network_mode": "service:proxy"},
+                    }
+                ],
             }
         }
+        m4b_cfg = tmp_path / "m4b-config.json"
+        m4b_cfg.write_text("{}")
         prefix = "money4band.network.proxy_tools"
         with (
             patch(f"{prefix}.ask_question_yn", return_value=True),
             patch(f"{prefix}.validate_proxy_list", return_value=[]),
-            patch(f"{prefix}.stop_all_stacks", return_value=True),
-            patch(f"{prefix}.assemble_docker_compose"),
-            patch(f"{prefix}.generate_env_file"),
+            patch(f"{prefix}.prepare_stack_files"),
             patch(
                 "money4band.core.loader.load_app_config_with_overlays",
                 return_value=catalog,
@@ -104,7 +110,9 @@ class TestUpdateMultiproxyInstances:
             patch(f"{prefix}.start_all_stacks", return_value=False) as start,
         ):
             update_multiproxy_instances(
-                proxies_file=str(proxies), user_config_path=str(user_cfg)
+                proxies_file=str(proxies),
+                user_config_path=str(user_cfg),
+                m4b_config_path=str(m4b_cfg),
             )
         assert start.call_args.kwargs["profiles"] == (
             "monitoring",
@@ -128,62 +136,44 @@ class TestUpdateMultiproxyInstances:
         captured = capsys.readouterr()
         assert "not found" in captured.out.lower()
 
-    @patch("money4band.network.proxy_tools.start_all_stacks")
-    @patch("money4band.network.proxy_tools.stop_all_stacks")
-    @patch("money4band.network.proxy_tools.generate_env_file")
-    @patch("money4band.network.proxy_tools.assemble_docker_compose")
-    @patch("money4band.network.proxy_tools.write_json")
-    @patch("money4band.network.proxy_tools.ask_question_yn", return_value=True)
-    @patch("time.sleep")
-    def test_updates_main_and_instances(
-        self,
-        _sleep,
-        _ask,
-        mock_write,
-        mock_compose,
-        mock_env,
-        mock_stop,
-        mock_start,
-        tmp_path,
+    def test_proxy_replacement_keeps_route_files_until_preparation_succeeds(
+        self, tmp_path, monkeypatch, capsys
     ):
-        # Create proxies file
+        monkeypatch.chdir(tmp_path)
         proxies = tmp_path / "proxies.txt"
-        proxies.write_text("socks5://proxy1:9050\nsocks5://proxy2:9050\n")
+        proxies.write_text("socks5://new-main:9050\nsocks5://new-child:9050\n")
+        user_cfg = tmp_path / "user-config.json"
+        saved = '{"proxies": {"url": "socks5://previous:9050", "enabled": true}, "apps": {}}'
+        user_cfg.write_text(saved)
+        project = tmp_path / "m4b-config.json"
+        project.write_text("{}")
+        instance = tmp_path / "instances" / "child"
+        instance.mkdir(parents=True)
+        existing = instance / "user-config.json"
+        existing.write_text(saved)
 
-        # Create user config
-        user_cfg = {
-            "proxies": {"url": "old", "enabled": False},
-            "apps": {},
-        }
-        user_cfg_path = tmp_path / "user-config.json"
-        user_cfg_path.write_text(json.dumps(user_cfg))
-
-        # Create m4b config
-        m4b_cfg_path = tmp_path / "m4b-config.json"
-        m4b_cfg_path.write_text(json.dumps({"system": {}}))
-
-        # Create app config
-        app_cfg_path = tmp_path / "app-config.json"
-        app_cfg_path.write_text(json.dumps({}))
-
-        # Create instance dir
-        inst_dir = tmp_path / "instances" / "inst1"
-        inst_dir.mkdir(parents=True)
-        inst_user_cfg = {"proxies": {"url": "old2", "enabled": False}}
-        (inst_dir / "user-config.json").write_text(json.dumps(inst_user_cfg))
-        (inst_dir / "m4b-config.json").write_text(json.dumps({}))
-        (inst_dir / "app-config.json").write_text(json.dumps({}))
-
-        update_multiproxy_instances(
-            proxies_file=str(proxies),
-            instances_dir=str(tmp_path / "instances"),
-            user_config_path=str(user_cfg_path),
-            m4b_config_path=str(m4b_cfg_path),
-            app_config_path=str(app_cfg_path),
-            sleep_time=0,
-        )
-
-        # Main updated + 1 instance
-        mock_stop.assert_called_once()
-        mock_start.assert_called_once()
-        assert mock_compose.call_count >= 2  # main + instance
+        prefix = "money4band.network.proxy_tools"
+        with (
+            patch(f"{prefix}.ask_question_yn", return_value=True),
+            patch(f"{prefix}.validate_proxy_list", return_value=[]),
+            patch(
+                f"{prefix}.prepare_stack_files",
+                side_effect=ValueError("test rejection"),
+            ) as prepare,
+            patch(f"{prefix}.start_all_stacks") as start,
+        ):
+            update_multiproxy_instances(
+                proxies_file=str(proxies),
+                instances_dir=str(instance.parent),
+                user_config_path=str(user_cfg),
+                m4b_config_path=str(project),
+                app_config_path=str(project),
+            )
+        assert prepare.call_args.args[2]["proxies"]["urls"] == [
+            "socks5://new-child:9050",
+            "socks5://new-main:9050",
+        ]
+        start.assert_not_called()
+        assert user_cfg.read_text() == saved
+        assert existing.read_text() == saved
+        assert "test rejection" in capsys.readouterr().out

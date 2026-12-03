@@ -1,0 +1,139 @@
+"""Decide which selected apps can use a managed proxy tunnel."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+import yaml
+
+from money4band.core.loader import get_active_app_categories, get_category_entries
+
+
+class ProxyPolicyError(ValueError):
+    """The selected deployment has no safe proxy route."""
+
+
+@dataclass(frozen=True)
+class ProxyDecision:
+    status: Literal["verified", "unverified", "blocked"]
+    reason: str
+    source: str | None = None
+
+
+def assess_proxy_app(app: dict[str, Any], exit_type: str = "mixed") -> ProxyDecision:
+    details = app.get("app_details", {})
+    policy = details.get("ip_policy", {})
+    source = policy.get("proxy_source") or details.get("tos_url")
+    if not isinstance(source, str) or not source.startswith(("https://", "http://")):
+        source = None
+    if policy.get("proxy") is False:
+        return ProxyDecision(
+            "blocked", "proxy use is disabled for this app in the catalog", source
+        )
+    network_mode = app.get("compose_config_proxy", {}).get(
+        "network_mode", app.get("compose_config", {}).get("network_mode")
+    )
+    if network_mode != "service:proxy":
+        return ProxyDecision(
+            "blocked", "the app has no Compose route to the proxy tunnel"
+        )
+    if exit_type in {"residential", "datacenter"}:
+        if policy.get(exit_type) is False:
+            return ProxyDecision("blocked", f"{exit_type} exit IPs are unsupported")
+        if policy.get("proxy") is True and policy.get(exit_type) is True:
+            return ProxyDecision(
+                "verified", f"proxy use and {exit_type} exit IPs are documented"
+            )
+    elif policy.get("proxy") is True:
+        return ProxyDecision(
+            "unverified", "proxy use is documented but the exit IP type is unknown"
+        )
+    return ProxyDecision(
+        "unverified", "proxy permission or exit IP support is unverified"
+    )
+
+
+def proxy_deployment_decision(
+    app: dict[str, Any], exit_type: str, app_filter: str
+) -> ProxyDecision:
+    decision = assess_proxy_app(app, exit_type)
+    if app_filter == "verified" and decision.status == "unverified":
+        return ProxyDecision(
+            "blocked", "Verified apps only: " + decision.reason, decision.source
+        )
+    return decision
+
+
+def proxy_plan(
+    catalog: dict[str, Any], user_config: dict[str, Any]
+) -> dict[str, ProxyDecision]:
+    proxies = user_config.get("proxies", {})
+    if not proxies.get("enabled"):
+        return {}
+    exit_type = proxies.get("exit_ip_type", "mixed")
+    app_filter = proxies.get("app_filter", "all")
+    selected = user_config.get("apps", {})
+    return {
+        app["name"].lower(): proxy_deployment_decision(app, exit_type, app_filter)
+        for category in get_active_app_categories(catalog)
+        for app in get_category_entries(catalog, category)
+        if selected.get(app["name"].lower(), {}).get("enabled")
+    }
+
+
+def blocked_proxy_apps(plan: dict[str, ProxyDecision]) -> dict[str, str]:
+    return {
+        name: decision.reason
+        for name, decision in plan.items()
+        if decision.status == "blocked"
+    }
+
+
+def require_proxy_app(plan: dict[str, ProxyDecision]) -> None:
+    excluded = blocked_proxy_apps(plan)
+    if excluded and len(excluded) == len(plan):
+        details = "; ".join(f"{name}: {reason}" for name, reason in excluded.items())
+        raise ProxyPolicyError(
+            f"No selected apps can use the configured proxy. {details}"
+        )
+
+
+def check_proxy_compose(
+    path: str | Path, catalog: dict[str, Any], config: dict[str, Any]
+) -> None:
+    with Path(path).open(encoding="utf-8") as file:
+        services = (yaml.safe_load(file) or {}).get("services", {})
+    proxy_settings = config.get("proxies", {})
+    proxy_selected = proxy_settings.get("enabled")
+    if proxy_selected is False and "proxy" in services:
+        raise ProxyPolicyError(
+            "Direct is selected. Regenerate the saved proxy stack before starting."
+        )
+    if not proxy_selected and "proxy" not in services:
+        return
+
+    route = proxy_settings.get("exit_ip_type", "mixed")
+    decisions = {
+        app["name"].lower(): proxy_deployment_decision(
+            app, route, proxy_settings.get("app_filter", "all")
+        )
+        for category in get_active_app_categories(catalog)
+        for app in get_category_entries(catalog, category)
+    }
+    violations = {}
+    for name, service in services.items():
+        if name in {"proxy", "watchtower"}:
+            continue
+        decision = decisions.get(name)
+        if decision and decision.status == "blocked":
+            violations[name] = decision.reason
+        elif "proxy" not in services or service.get("network_mode") != "service:proxy":
+            violations[name] = (
+                "the saved stack does not connect this service to the proxy tunnel"
+            )
+
+    if violations:
+        details = "; ".join(f"{name}: {reason}" for name, reason in violations.items())
+        raise ProxyPolicyError(f"Regenerate the stack before starting. {details}")

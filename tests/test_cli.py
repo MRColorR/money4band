@@ -225,13 +225,14 @@ class TestHandlerArguments:
 
         start_mod = types.ModuleType("money4band.docker.start")
         start_mod.main = lambda *a, **kw: (call_order.append("start"), True)[1]
+        start_mod.check_saved_proxy_stacks = lambda *a: call_order.append("check")
         monkeypatch.setitem(sys.modules, "money4band.docker.start", start_mod)
 
         from main import _cmd_stack
 
         _cmd_stack(_make_args(tmp_path, extra_argv=["stack", "restart"]))
 
-        assert call_order == ["stop", "start"]
+        assert call_order == ["check", "stop", "start"]
 
     def test_generate_passes_apps_m4b_user_paths(self, monkeypatch, tmp_path):
         captured = _capture_module_call(monkeypatch, "money4band.docker.generator")

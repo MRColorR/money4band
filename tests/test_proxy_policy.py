@@ -1,0 +1,189 @@
+from copy import deepcopy
+from unittest.mock import patch
+
+import pytest
+import yaml
+
+from money4band.docker.compose_builder import assemble_docker_compose
+from money4band.network.proxy_policy import (
+    ProxyPolicyError,
+    assess_proxy_app,
+    proxy_plan,
+)
+from tests.test_compose_builder import _make_configs
+
+
+def _entry(name, rules, network="service:proxy"):
+    entry = {
+        "name": name,
+        "compose_config": {"image": "example/app:latest"},
+        "app_details": {"ip_policy": rules},
+    }
+    if network:
+        entry["compose_config_proxy"] = {"network_mode": network}
+    return entry
+
+
+@pytest.mark.parametrize(
+    ("rules", "exit_type", "network", "status"),
+    [
+        (
+            {"proxy": False, "residential": True},
+            "residential",
+            "service:proxy",
+            "blocked",
+        ),
+        (
+            {"proxy": True, "datacenter": False},
+            "datacenter",
+            "service:proxy",
+            "blocked",
+        ),
+        (
+            {"proxy": True, "residential": True},
+            "residential",
+            "service:proxy",
+            "verified",
+        ),
+        ({"proxy": True}, "residential", "service:proxy", "unverified"),
+        ({}, "mixed", "service:proxy", "unverified"),
+        ({"proxy": True}, "mixed", "", "blocked"),
+        ({"proxy": True}, "mixed", "service:unrelated", "blocked"),
+    ],
+)
+def test_proxy_permission_is_distinct_from_exit_ip_and_network(
+    rules, exit_type, network, status
+):
+    rule = assess_proxy_app(_entry("APP", rules, network), exit_type)
+    assert rule.status == status
+    assert rule.reason
+
+
+def test_direct_config_keeps_all_selected_apps():
+    app = _entry("DIRECT", {"proxy": False}, "")
+    catalog = {"supported": {"active": True, "entries": [app]}}
+    assert proxy_plan(catalog, {"apps": {"direct": {"enabled": True}}}) == {}
+
+
+def test_generate_skips_blocked_never_disables_saved_selection(tmp_path, capsys):
+    m4b, catalog, user = _make_configs(tmp_path)
+    catalog["supported"]["entries"] = [
+        _entry("BLOCKED", {"proxy": False}),
+        _entry("OLDER", {}),
+    ]
+    user["apps"] = {"blocked": {"enabled": True}, "older": {"enabled": True}}
+    user["proxies"]["enabled"] = True
+    before = deepcopy(user)
+    path = tmp_path / "docker-compose.yaml"
+    with patch(
+        "money4band.docker.compose_builder.check_img_arch_support", return_value=True
+    ):
+        assemble_docker_compose(m4b, catalog, user, str(path))
+
+    services = yaml.safe_load(path.read_text())["services"]
+    assert "blocked" not in services
+    assert services["older"]["network_mode"] == "service:proxy"
+    assert user == before
+    output = capsys.readouterr().out
+    assert "blocked" in output and "disabled" in output
+    assert "older" in output and "unverified" in output
+
+
+def test_refuse_empty_proxy_stack_before_overwriting_compose(tmp_path):
+    m4b, catalog, user = _make_configs(tmp_path)
+    catalog["supported"]["entries"] = [_entry("EARNAPP", {"proxy": False})]
+    user["proxies"]["enabled"] = True
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text("previous")
+    with pytest.raises(ProxyPolicyError, match="earnapp"):
+        assemble_docker_compose(m4b, catalog, user, str(path))
+    assert path.read_text() == "previous"
+
+
+def test_saved_proxy_stack_rejects_restricted_app_even_if_now_disabled(tmp_path):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text(
+        "services:\n  proxy: {}\n  restricted:\n    network_mode: service:proxy\n"
+    )
+    catalog = {
+        "supported": {
+            "active": True,
+            "entries": [_entry("RESTRICTED", {"proxy": False})],
+        }
+    }
+    with pytest.raises(ProxyPolicyError, match="restricted"):
+        check_proxy_compose(path, catalog, {"apps": {"restricted": {"enabled": False}}})
+
+
+def test_proxy_selected_with_stale_direct_compose_fails_without_fallback(tmp_path):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text("services:\n  earning: {}\n")
+    catalog = {"supported": {"active": True, "entries": [_entry("EARNING", {})]}}
+    with pytest.raises(ProxyPolicyError, match="earning"):
+        check_proxy_compose(path, catalog, {"proxies": {"enabled": True}})
+
+
+def test_saved_proxy_stack_cannot_run_after_direct_is_selected(tmp_path):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text(
+        "services:\n  proxy: {}\n  paid:\n    network_mode: service:proxy\n"
+    )
+    catalog = {"supported": {"active": True, "entries": [_entry("PAID", {})]}}
+    with pytest.raises(ProxyPolicyError, match="Direct"):
+        check_proxy_compose(path, catalog, {"proxies": {"enabled": False}})
+
+
+def test_service_missing_from_current_catalog_cannot_bypass_proxy(tmp_path):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text(
+        "services:\n  proxy: {}\n  old-service:\n    network_mode: bridge\n"
+    )
+    with pytest.raises(ProxyPolicyError, match="old-service"):
+        check_proxy_compose(path, {}, {"proxies": {"enabled": True}})
+
+
+def test_verified_proxy_filter_does_not_run_hidden_saved_apps():
+    older = _entry("OLDER", {})
+    allowed = _entry("ALLOWED", {"proxy": True, "residential": True})
+    catalog = {"supported": {"active": True, "entries": [older, allowed]}}
+    plan = proxy_plan(
+        catalog,
+        {
+            "apps": {"older": {"enabled": True}, "allowed": {"enabled": True}},
+            "proxies": {
+                "enabled": True,
+                "exit_ip_type": "residential",
+                "app_filter": "verified",
+            },
+        },
+    )
+    assert plan["allowed"].status == "verified"
+    assert plan["older"].status == "blocked"
+
+
+def test_start_rejects_missing_configured_instance_before_calling_docker(
+    tmp_path, monkeypatch, capsys
+):
+    from subprocess import CompletedProcess
+    from unittest.mock import Mock
+
+    from money4band.docker.start import start_all_stacks
+
+    command = Mock(return_value=CompletedProcess([], 0, stdout="", stderr=""))
+    monkeypatch.setattr("money4band.docker.start.subprocess.run", command)
+    monkeypatch.setattr("money4band.docker.start.start_stack", Mock(return_value=True))
+    assert not start_all_stacks(
+        instances_dir=str(tmp_path / "instances"),
+        instance_projects=["configured-but-missing"],
+        skip_questions=True,
+    )
+    command.assert_not_called()
+    assert "configured-but-missing" in capsys.readouterr().out

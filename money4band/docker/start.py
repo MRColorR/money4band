@@ -14,6 +14,7 @@ from money4band.core import loader
 from money4band.docker.env_builder import secure_delete_env
 from money4band.docker.generator import generate_container_url_list
 from money4band.docker.helper import (
+    compose_project_conflicts,
     create_docker_group_if_needed,
     get_compose_project_name,
     is_user_in_docker_group,
@@ -137,6 +138,11 @@ def start_stack(
         # Build the docker compose command, adding -p flag if project_name was found
         command = ["docker", "compose"]
 
+        if project_name and compose_project_conflicts(
+            project_name, os.path.dirname(compose_files[0]), use_sudo=use_sudo
+        ):
+            print(f"Docker project '{project_name}' belongs to another installation.")
+            return False
         if project_name:
             command.extend(["-p", project_name])
             logger.info(
@@ -209,6 +215,7 @@ def start_all_stacks(
     skip_questions: bool = False,
     force_clean: bool = False,
     profiles: tuple[str, ...] = (),
+    instance_projects: list[str] | None = None,
 ) -> bool:
     """
     Start the main stack and all multi-proxy instances.
@@ -227,6 +234,28 @@ def start_all_stacks(
         any stack failed - the CLI maps False to a non-zero exit.
     """
     from money4band.ui.prompt import pause
+
+    instance_names = os.listdir(instances_dir) if os.path.isdir(instances_dir) else []
+    if instance_projects is not None:
+        missing = [
+            name
+            for name in instance_projects
+            if name not in instance_names
+            or not os.path.isfile(
+                os.path.join(instances_dir, name, "docker-compose.yaml")
+            )
+        ]
+        if missing:
+            print(
+                "Regenerate the deployment files. Missing proxy stacks: "
+                + ", ".join(missing)
+            )
+            return False
+    active_names = [
+        name
+        for name in instance_names
+        if instance_projects is None or name in instance_projects
+    ]
 
     if not skip_questions and not ask_question_yn(
         f"This will launch all the apps for '{main_instance_name}' and any multi-proxy instances using the configured .env files and docker-compose.yaml files. Docker must be already installed and running. Do you wish to proceed?"
@@ -273,8 +302,9 @@ def start_all_stacks(
         print(
             f"{Fore.YELLOW}Warning: Found {len(running_containers)} running containers. Check for conflicts:{Style.RESET_ALL}"
         )
-        for container in running_containers:
-            print(f" - {container}")
+        if not skip_questions:
+            for container in running_containers:
+                print(f" - {container}")
 
         if not skip_questions and not ask_question_yn(
             "Continue despite existing containers?"
@@ -303,7 +333,7 @@ def start_all_stacks(
         # Check proxy instances container names and device names
         has_conflicts = False
         if os.path.isdir(instances_dir):
-            for instance in os.listdir(instances_dir):
+            for instance in active_names:
                 instance_dir = os.path.join(instances_dir, instance)
                 env_file = os.path.join(instance_dir, ".env")
                 if os.path.isfile(env_file) or os.path.isfile(
@@ -374,7 +404,7 @@ def start_all_stacks(
 
         # Start proxy instances
         if all_started and os.path.isdir(instances_dir):
-            for instance in os.listdir(instances_dir):
+            for instance in active_names:
                 instance_dir = os.path.join(instances_dir, instance)
                 from money4band.docker.compose_builder import get_compose_files
 
@@ -432,6 +462,21 @@ def start_all_stacks(
                     except Exception as e:
                         all_started = False
                         logger.error(f"Error starting instance '{instance}': {str(e)}")
+
+        if all_started and instance_projects is not None:
+            from money4band.docker.stop import stop_stack
+
+            for retired in sorted(set(instance_names) - set(active_names)):
+                retired_dir = os.path.join(instances_dir, retired)
+                saved_compose = os.path.join(retired_dir, "docker-compose.yaml")
+                env_file = os.path.join(retired_dir, ".env")
+                if (
+                    os.path.isfile(saved_compose)
+                    and get_compose_project_name(env_file) == retired
+                ):
+                    all_started &= stop_stack(
+                        saved_compose, retired, skip_questions=True
+                    )
 
         if all_started:
             generate_container_url_list(None, None, main_env_file)
@@ -557,7 +602,45 @@ def validate_env_files(main_env_file: str, instances_dir: str) -> bool:
     return True
 
 
-def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> bool:
+def check_saved_proxy_stacks(
+    app_config_path: str, user_config_path: str, *, base_dir: str = "."
+) -> None:
+    from pathlib import Path
+
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    config = loader.load_json_config(user_config_path)
+    catalog = loader.load_app_config_with_overlays(
+        app_config_path, user_config_path=user_config_path
+    )
+    paths = [Path(base_dir) / "docker-compose.yaml"]
+    stored = config.get("proxies", {}).get("instance_projects")
+    instance_dirs = (Path(base_dir) / "m4b_proxy_instances").glob(
+        "*/docker-compose.yaml"
+    )
+    paths.extend(
+        path for path in instance_dirs if stored is None or path.parent.name in stored
+    )
+    for path in paths:
+        if path.is_file():
+            effective = config
+            if path.parent != Path(base_dir):
+                child_config = path.with_name("user-config.json")
+                effective = (
+                    loader.load_json_config(str(child_config))
+                    if child_config.is_file()
+                    else {}
+                )
+            check_proxy_compose(path, catalog, effective)
+
+
+def main(
+    app_config_path: str,
+    m4b_config_path: str,
+    user_config_path: str,
+    *,
+    skip_questions: bool = False,
+) -> bool:
     """Menu/CLI entry - returns False on failure so the CLI can exit 1."""
     from money4band.ui.prompt import pause
 
@@ -573,6 +656,7 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
         from money4band.docker.compose_builder import get_compose_files
 
         compose_files = get_compose_files(".")
+        check_saved_proxy_stacks(app_config_path, user_config_path)
         if compose_files and not os.path.isfile("./.env"):
             # The successful previous start securely deleted .env - rebuild
             # it from the configs so a second start doesn't dead-end the
@@ -609,6 +693,8 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> b
             main_compose_file=compose_files,
             profiles=profiles,
             main_instance_name=base_instance_name,
+            skip_questions=skip_questions,
+            instance_projects=user_config.get("proxies", {}).get("instance_projects"),
         )
     except FileNotFoundError as e:
         logger.error(f"File not found: {str(e)}")

@@ -16,17 +16,26 @@ import hmac
 import json
 import logging
 import os
+import re
 import subprocess
 import time
+from pathlib import Path
 from typing import Any
 
+import yaml
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from money4band.api._deps import configure_paths
+from money4band.api._deps import (
+    ConfigPaths,
+    configure_paths,
+    get_paths,
+    load_m4b_config,
+    load_user_config,
+)
 from money4band.api.router_apps import router as apps_router
 from money4band.api.router_backups import router as backups_router
 from money4band.api.router_catalog import router as catalog_router
@@ -40,6 +49,9 @@ from money4band.api.router_security import router as security_router
 from money4band.api.router_stack import router as stack_router
 from money4band.api.router_system import router as system_router
 from money4band.api.router_update import router as update_router
+from money4band.core.paths import install_dir
+from money4band.docker.helper import get_compose_project_name
+from money4band.network.proxy_policy import ProxyPolicyError
 
 logger = logging.getLogger(__name__)
 
@@ -364,7 +376,7 @@ def configure(config_dir: str, base_dir: str | None = None) -> None:
     global _config_dir, _api_key
     _config_dir = config_dir
     if base_dir is None:
-        base_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        base_dir = str(install_dir())
     configure_paths(config_dir=config_dir, base_dir=base_dir)
 
     # Load API key from user-config if present (do NOT generate here).
@@ -421,23 +433,94 @@ async def _run_docker(*args: str) -> subprocess.CompletedProcess[str]:
     return await asyncio.to_thread(_run_docker_sync, *args)
 
 
+_PROJECT_LABEL = "com.docker.compose.project"
+_CONTAINER_FORMAT = (
+    "{{.ID}}\t{{.Names}}\t{{.Status}}\t{{.State}}\t{{.Ports}}\t"
+    '{{.Label "com.docker.compose.project"}}\t{{.Label "com.docker.compose.service"}}\t'
+    '{{.Label "com.docker.compose.project.working_dir"}}'
+)
+
+
+def _compose_projects(paths: ConfigPaths) -> dict[str, Path]:
+    base = Path(paths.base_dir or install_dir()).resolve()
+    project = get_compose_project_name(str(base / ".env"))
+    if not project and Path(paths.m4b_config).is_file():
+        try:
+            project = load_m4b_config().get("project", {}).get("compose_project_name")
+        except (OSError, ValueError):
+            logger.warning("Could not read the configured Compose project name")
+    if not isinstance(project, str) or not re.fullmatch(
+        r"[a-z0-9][a-z0-9_-]*", project
+    ):
+        project = "money4band"
+    projects = {project: base}
+    instances = base / "m4b_proxy_instances"
+    if instances.resolve() != instances:
+        return projects
+    for compose in sorted(instances.glob("*/docker-compose.yaml")):
+        instance = compose.parent
+        if not compose.is_file() or instance.resolve() != instance:
+            continue
+        name = get_compose_project_name(str(instance / ".env"))
+        if name:
+            projects.setdefault(name, instance)
+    return projects
+
+
+async def _scoped_containers(
+    projects: dict[str, Path],
+) -> tuple[subprocess.CompletedProcess[str], list[dict[str, str]]]:
+    result = await _run_docker(
+        "ps",
+        "-a",
+        "--no-trunc",
+        "--filter",
+        f"label={_PROJECT_LABEL}",
+        "--format",
+        _CONTAINER_FORMAT,
+    )
+    containers: list[dict[str, str]] = []
+    if result.returncode:
+        return result, containers
+
+    for line in result.stdout.splitlines():
+        items = line.split("\t")
+        if len(items) != 8:
+            continue
+        container_id, name, status, state, ports, project, service, work_dir = items
+        if project not in projects or not re.fullmatch(r"[a-f0-9]{64}", container_id):
+            continue
+        if work_dir and Path(work_dir) != projects[project]:
+            continue
+        containers.append(
+            {
+                "id": container_id,
+                "name": name,
+                "status": status,
+                "state": state,
+                "ports": ports,
+                "project": project,
+                "service": service,
+            }
+        )
+
+    main, *instances = projects
+    routes = {project: f"Proxy {i}" for i, project in enumerate(instances, start=1)}
+    main_uses_proxy = any(
+        item["project"] == main and item["service"] == "proxy" for item in containers
+    )
+    routes[main] = f"Proxy {len(instances) + 1}" if main_uses_proxy else "Direct"
+    for item in containers:
+        item["route"] = routes[item["project"]]
+    return result, containers
+
+
 @app.get("/api/status")
 async def get_status() -> dict[str, Any]:
-    """Return status of M4B containers plus Docker availability info.
-
-    When Docker is unreachable or no M4B containers exist the response
-    still provides useful context (``docker_available``, ``containers``).
-    """
+    """Return status of the configured Money4Band projects."""
     try:
-        result = await _run_docker(
-            "ps",
-            "-a",
-            "--filter",
-            "label=com.centurylinklabs.watchtower.enable=true",
-            "--format",
-            "{{.Names}}\t{{.Status}}\t{{.State}}\t{{.Ports}}",
-        )
-    except Exception:
+        result, containers = await _scoped_containers(_compose_projects(get_paths()))
+    except (OSError, subprocess.SubprocessError):
         return {
             "docker_available": False,
             "error": "Docker is not reachable",
@@ -452,36 +535,21 @@ async def get_status() -> dict[str, Any]:
             "containers": [],
         }
 
-    containers: list[dict[str, Any]] = []
-    for line in result.stdout.strip().splitlines():
-        parts = line.split("\t")
-        if len(parts) >= 3:
-            containers.append(
-                {
-                    "name": parts[0],
-                    "status": parts[1],
-                    "state": parts[2],
-                    "ports": parts[3] if len(parts) > 3 else "",
-                }
-            )
-
-    return {"docker_available": True, "containers": containers}
+    return {
+        "docker_available": True,
+        "containers": containers,
+        "capabilities": {"remove_stack": True},
+    }
 
 
 @app.get("/api/health")
 async def get_health() -> list[dict[str, Any]]:
     """Return health status for all M4B containers via docker inspect."""
-    result = await _run_docker(
-        "ps",
-        "-a",
-        "-q",
-        "--filter",
-        "label=com.centurylinklabs.watchtower.enable=true",
-    )
-    if result.returncode != 0 or not result.stdout.strip():
+    _, containers = await _scoped_containers(_compose_projects(get_paths()))
+    if not containers:
         return []
 
-    ids = result.stdout.strip().splitlines()
+    ids = [container["id"] for container in containers]
     inspect_result = await _run_docker(
         "inspect",
         "--format",
@@ -507,11 +575,16 @@ async def get_health() -> list[dict[str, Any]]:
 @app.get("/api/stats")
 async def get_stats() -> list[dict[str, Any]]:
     """Return CPU and memory stats for running M4B containers."""
+    _, containers = await _scoped_containers(_compose_projects(get_paths()))
+    ids = [item["id"] for item in containers if item["state"] == "running"]
+    if not ids:
+        return []
     result = await _run_docker(
         "stats",
         "--no-stream",
         "--format",
         "{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}\t{{.MemPerc}}",
+        *ids,
     )
     stats: list[dict[str, Any]] = []
     if result.returncode != 0:
@@ -537,13 +610,70 @@ async def container_action(container: str, action: str) -> dict[str, str]:
     if action not in _ALLOWED_ACTIONS:
         raise HTTPException(status_code=400, detail=f"Invalid action '{action}'")
 
-    # Sanitize container name - only allow alphanumeric, dash, underscore, dot
-    import re
-
-    if not re.match(r"^[a-zA-Z0-9._-]+$", container):
+    if not re.fullmatch(r"[a-zA-Z0-9._-]+", container):
         raise HTTPException(status_code=400, detail="Invalid container name")
 
-    result = await _run_docker(action, container)
+    paths = get_paths()
+    projects = _compose_projects(paths)
+    try:
+        result, containers = await _scoped_containers(projects)
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise HTTPException(status_code=503, detail="Docker is not reachable") from exc
+    if result.returncode:
+        logger.error("docker ps failed: %s", result.stderr.strip())
+        raise HTTPException(status_code=503, detail="Failed to list containers")
+    target = next(
+        (item for item in containers if container in (item["id"], item["name"])), None
+    )
+    if target is None:
+        raise HTTPException(status_code=404, detail="Money4Band container not found")
+
+    if action in {"start", "restart"}:
+        from money4band.docker.start import check_saved_proxy_stacks
+
+        try:
+            await asyncio.to_thread(
+                check_saved_proxy_stacks,
+                paths.app_config,
+                paths.user_config,
+                base_dir=paths.base_dir or str(install_dir()),
+            )
+            uses_proxy = target["route"] != "Direct"
+            project_dir = projects[target["project"]]
+            if project_dir != next(iter(projects.values())):
+                stored = load_user_config().get("proxies", {}).get("instance_projects")
+                if stored is not None and project_dir.name not in stored:
+                    raise ProxyPolicyError(
+                        "This proxy instance is no longer assigned in the configuration."
+                    )
+            compose = project_dir / "docker-compose.yaml"
+            if uses_proxy or compose.is_file():
+                with compose.open(encoding="utf-8") as file:
+                    document = yaml.safe_load(file)
+                if not isinstance(document, dict) or not isinstance(
+                    services := document.get("services"), dict
+                ):
+                    raise ValueError("Invalid Compose services")
+                if uses_proxy != ("proxy" in services):
+                    raise ProxyPolicyError(
+                        "The saved connection differs from this container. "
+                        "Start the stack to apply the current configuration."
+                    )
+                if uses_proxy and target["service"] not in services:
+                    raise ProxyPolicyError(
+                        f"{target['service']} is absent from the saved proxy stack. "
+                        "Start the stack to apply the current configuration."
+                    )
+        except ProxyPolicyError as exc:
+            raise HTTPException(status_code=409, detail=str(exc)) from exc
+        except (OSError, ValueError, yaml.YAMLError) as exc:
+            logger.warning("Could not check the saved proxy stack", exc_info=True)
+            raise HTTPException(
+                status_code=409,
+                detail="Could not verify the saved stack. Check the configuration before starting.",
+            ) from exc
+
+    result = await _run_docker(action, target["id"])
     if result.returncode != 0:
         logger.error(
             "Docker %s %s failed: %s", action, container, result.stderr.strip()
@@ -561,20 +691,13 @@ async def event_stream() -> StreamingResponse:
 
     async def generate():
         while True:
-            result = await _run_docker(
-                "ps",
-                "-a",
-                "--filter",
-                "label=com.centurylinklabs.watchtower.enable=true",
-                "--format",
-                "{{.Names}}\t{{.State}}",
-            )
-            data: list[dict[str, str]] = []
-            if result.returncode == 0:
-                for line in result.stdout.strip().splitlines():
-                    parts = line.split("\t")
-                    if len(parts) >= 2:
-                        data.append({"name": parts[0], "state": parts[1]})
+            try:
+                _, containers = await _scoped_containers(_compose_projects(get_paths()))
+            except (OSError, subprocess.SubprocessError):
+                containers = []
+            data = [
+                {"name": item["name"], "state": item["state"]} for item in containers
+            ]
 
             yield f"data: {json.dumps(data)}\n\n"
             await asyncio.sleep(5)

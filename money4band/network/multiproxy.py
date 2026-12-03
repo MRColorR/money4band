@@ -225,7 +225,11 @@ def setup_multiproxy_instances(
     app_config: dict[str, Any],
     m4b_config: dict[str, Any],
     proxies: list[str],
-) -> None:
+    *,
+    reconcile: bool = False,
+    instances_dir: str = "m4b_proxy_instances",
+    output_dir: str | None = None,
+) -> list[str]:
     """
     Setup multiple proxy instances based on the given proxies list.
 
@@ -238,8 +242,7 @@ def setup_multiproxy_instances(
     # Load sleep_time from config
     sleep_time = m4b_config.get("system", {}).get("sleep_time", 3)
 
-    instances_dir = "m4b_proxy_instances"
-    os.makedirs(instances_dir, exist_ok=True)
+    output_dir = output_dir or instances_dir
 
     base_device_name = user_config["device_info"]["device_name"]
     base_project_name = m4b_config.get("project", {}).get(
@@ -259,7 +262,7 @@ def setup_multiproxy_instances(
     base_subnet = m4b_config["network"]["subnet"]
     base_netmask = int(m4b_config["network"]["netmask"])
 
-    if os.listdir(instances_dir):
+    if os.path.isdir(instances_dir) and os.listdir(instances_dir) and not reconcile:
         if ask_question_yn(
             f"Existing proxy instances found in '{instances_dir}'. Do you want to delete them?",
             default=True,
@@ -270,12 +273,23 @@ def setup_multiproxy_instances(
                     f"{Fore.RED}Failed to remove existing instances. Aborting setup.{Style.RESET_ALL}"
                 )
                 time.sleep(sleep_time)
-                return
+                return []
             os.makedirs(instances_dir, exist_ok=True)
         else:
             print(
                 f"{Fore.YELLOW}Keeping existing instances alongside new ones.{Style.RESET_ALL}"
             )
+
+    existing = sorted(
+        name
+        for name in (os.listdir(instances_dir) if os.path.isdir(instances_dir) else [])
+        if os.path.isfile(os.path.join(instances_dir, name, "user-config.json"))
+    )
+    current = user_config["proxies"].get("instance_projects", existing)
+    ordered_instances = [name for name in current if name in existing]
+    ordered_instances += [name for name in existing if name not in ordered_instances]
+    active_instances: list[str] = []
+    used_project_names.update(existing)
 
     # Keep a global reservation set to avoid collisions with existing/main/new instances.
     reserved_ports = collect_assigned_ports(user_config)
@@ -317,7 +331,7 @@ def setup_multiproxy_instances(
             dict(limited_apps),
         )
 
-    for existing_instance in os.listdir(instances_dir):
+    for existing_instance in existing:
         existing_user_cfg = os.path.join(
             instances_dir, existing_instance, "user-config.json"
         )
@@ -336,8 +350,18 @@ def setup_multiproxy_instances(
         instance_m4b_config = deepcopy(m4b_config)
         instance_app_config = deepcopy(app_config)
 
+        previous = {}
+        if reconcile and i < len(ordered_instances):
+            previous_project = ordered_instances[i]
+            previous = load_json_config(
+                os.path.join(instances_dir, previous_project, "user-config.json")
+            )
+
         # Generate a unique suffix for device and project names
-        while True:
+        if previous:
+            instance_device_name = previous["device_info"]["device_name"]
+            instance_project_name = previous_project
+        while not previous:
             suffix = generate_uuid(4)
             instance_device_name = f"{base_device_name}_{suffix}"
             instance_project_name = f"{base_project_name}_{suffix}"
@@ -358,20 +382,22 @@ def setup_multiproxy_instances(
             f"Created proxy instance with unique device name: {instance_device_name}"
         )
 
-        instance_dir = os.path.join(instances_dir, instance_project_name)
+        active_instances.append(instance_project_name)
+        instance_dir = os.path.join(output_dir, instance_project_name)
         os.makedirs(instance_dir, exist_ok=True)
 
         instance_user_config["device_info"]["device_name"] = instance_device_name
         instance_m4b_config["project"]["compose_project_name"] = instance_project_name
 
         instance_user_config["proxies"]["url"] = proxy
+        instance_user_config["proxies"].pop("urls", None)
+        instance_user_config["proxies"].pop("instance_projects", None)
         instance_user_config["proxies"]["enabled"] = True
 
         # Calculate unique subnet for this instance
         new_subnet = calculate_subnet(base_subnet, base_netmask, i + 1)
 
         instance_m4b_config["network"]["subnet"] = new_subnet
-
         # Update all enabled apps with unique ports using the unified assignment logic
         # Track port_app_index separately - only incremented for apps WITH ports
         # Instance number for limit check: main = 0, proxy instances = 1..N
@@ -415,7 +441,10 @@ def setup_multiproxy_instances(
                         and "ports" in app_details["compose_config"]
                     ):
                         # Use unified port assignment logic (instance number = i+1)
-                        assigned_ports = assign_app_ports(
+                        previous_ports = (
+                            previous.get("apps", {}).get(app_name, {}).get("ports")
+                        )
+                        assigned_ports = previous_ports or assign_app_ports(
                             app_name,
                             app_details,
                             app_config_entry,
@@ -442,6 +471,11 @@ def setup_multiproxy_instances(
 
         # Regenerate UUIDs for apps that require them
         regenerate_uuids_for_apps(instance_user_config, instance_app_config)
+        for app_name, settings in instance_user_config["apps"].items():
+            old = previous.get("apps", {}).get(app_name, {})
+            for identity in ("uuid", "machine_id"):
+                if old.get(identity):
+                    settings[identity] = old[identity]
 
         instance_user_config_path = os.path.join(instance_dir, "user-config.json")
         instance_m4b_config_path = os.path.join(instance_dir, "m4b-config.json")
@@ -469,3 +503,4 @@ def setup_multiproxy_instances(
     )
     print(f"{Fore.GREEN}Multiproxy instances setup completed.{Style.RESET_ALL}")
     time.sleep(sleep_time)
+    return active_instances

@@ -11,6 +11,7 @@ import sys
 import time
 from collections.abc import Callable
 from logging.handlers import RotatingFileHandler
+from typing import Any
 
 from colorama import Fore, Style, just_fix_windows_console
 
@@ -340,8 +341,7 @@ def mainmenu(
     def _fn_restart_stack(
         app_config_path: str, m4b_config_path: str, user_config_path: str
     ) -> None:
-        _fn_stop_stack(app_config_path, m4b_config_path, user_config_path)
-        _fn_start_stack(app_config_path, m4b_config_path, user_config_path)
+        _restart_stack(app_config_path, m4b_config_path, user_config_path)
 
     # Handlers may return a status (e.g. generator returns bool for the
     # CLI); the menu loop ignores it.
@@ -573,9 +573,32 @@ def _cmd_setup(args: argparse.Namespace) -> None:
     )
 
 
+def _restart_stack(
+    app_config_path: str,
+    m4b_config_path: str,
+    user_config_path: str,
+    **kwargs: Any,
+) -> bool:
+    from money4band.docker.start import check_saved_proxy_stacks
+    from money4band.docker.start import main as start_main
+    from money4band.docker.stop import main as stop_main
+    from money4band.network.proxy_policy import ProxyPolicyError
+
+    try:
+        check_saved_proxy_stacks(app_config_path, user_config_path)
+    except ProxyPolicyError as exc:
+        print(exc)
+        return False
+
+    return stop_main(
+        app_config_path, m4b_config_path, user_config_path, **kwargs
+    ) and start_main(app_config_path, m4b_config_path, user_config_path, **kwargs)
+
+
 def _cmd_stack(args: argparse.Namespace) -> None:
     """Start, stop, or restart the Docker Compose stack."""
     action = getattr(args, "stack_action", None)
+    kwargs = {"skip_questions": True} if getattr(args, "yes", False) else {}
     m4b_config_path, apps_config_path, user_config_path = _resolve_paths(args)
     _ensure_user_config(args, user_config_path)
 
@@ -595,25 +618,24 @@ def _cmd_stack(args: argparse.Namespace) -> None:
     if action == "start":
         from money4band.docker.start import main as start_main
 
-        if not start_main(apps_config_path, m4b_config_path, user_config_path):
+        if not start_main(
+            apps_config_path, m4b_config_path, user_config_path, **kwargs
+        ):
             sys.exit(1)
-    elif action == "stop":
+    elif action in {"stop", "remove"}:
         from money4band.docker.stop import main as stop_main
 
-        if not stop_main(apps_config_path, m4b_config_path, user_config_path):
+        if not stop_main(apps_config_path, m4b_config_path, user_config_path, **kwargs):
             sys.exit(1)
     elif action == "restart":
-        from money4band.docker.start import main as start_main
-        from money4band.docker.stop import main as stop_main
-
-        stopped = stop_main(apps_config_path, m4b_config_path, user_config_path)
-        started = start_main(apps_config_path, m4b_config_path, user_config_path)
-        if not (stopped and started):
+        if not _restart_stack(
+            apps_config_path, m4b_config_path, user_config_path, **kwargs
+        ):
             sys.exit(1)
     else:
         just_fix_windows_console()
         print(
-            f"Usage: m4b stack {{start|stop|restart}}\n"
+            f"Usage: m4b stack {{start|stop|restart|remove}}\n"
             f"  {Fore.CYAN}start{Style.RESET_ALL}    Start the Docker Compose stack\n"
             f"  {Fore.CYAN}stop{Style.RESET_ALL}     Stop the Docker Compose stack\n"
             f"  {Fore.CYAN}restart{Style.RESET_ALL}  Stop then start the stack"
@@ -1354,9 +1376,18 @@ def _build_parser() -> argparse.ArgumentParser:
         "stack", help="Start, stop, or restart the Docker Compose stack"
     )
     stack_sub = stack_parser.add_subparsers(dest="stack_action")
-    stack_sub.add_parser("start", help="Start the Docker Compose stack")
-    stack_sub.add_parser("stop", help="Stop the Docker Compose stack")
-    stack_sub.add_parser("restart", help="Stop then start the Docker Compose stack")
+    for action, help_text in (
+        ("start", "Start the Docker Compose stack"),
+        ("stop", "Stop the Docker Compose stack"),
+        (
+            "remove",
+            "Remove stack containers and networks while keeping volumes and config",
+        ),
+        ("restart", "Stop then start the Docker Compose stack"),
+    ):
+        stack_sub.add_parser(action, help=help_text).add_argument(
+            "--yes", action="store_true", help="Skip confirmation"
+        )
     sub.add_parser("status", help="Show running containers and health")
     gen_parser = sub.add_parser(
         "generate", help="Regenerate docker-compose.yaml and .env"

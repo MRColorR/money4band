@@ -10,6 +10,7 @@ import sys
 import threading
 import time
 from itertools import cycle
+from pathlib import Path
 from typing import Any
 
 from colorama import Fore, Style
@@ -71,6 +72,43 @@ def read_env_var(env_file: str, key: str) -> str | None:
 def get_compose_project_name(env_file: str) -> str | None:
     """Extract COMPOSE_PROJECT_NAME from an env file (with .env.meta fallback)."""
     return read_env_var(env_file, "COMPOSE_PROJECT_NAME")
+
+
+def compose_project_conflicts(
+    project: str, directory: str, *, use_sudo: bool = False
+) -> bool:
+    """Identify a Compose project with the same name in another folder."""
+    command = [
+        "docker",
+        "ps",
+        "-a",
+        "--filter",
+        f"label=com.docker.compose.project={project}",
+        "--format",
+        '{{.Label "com.docker.compose.project.working_dir"}}',
+    ]
+    if use_sudo:
+        command = ["sudo", "-n", *command]
+    try:
+        result = subprocess.run(
+            command,
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )  # noqa: S603 - fixed Docker command with an explicit project filter
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+    if result.returncode:
+        return False
+
+    current = Path(directory or ".").resolve()
+    for path in result.stdout.splitlines():
+        if path and Path(path).resolve() != current:
+            logger.error("Docker project '%s' belongs to another installation", project)
+            return True
+    return False
 
 
 def is_user_root() -> bool:

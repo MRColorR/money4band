@@ -27,6 +27,7 @@
         "official_name": "NetYield",
         "publisher": "NetYield",
         "official_url": "https://netyield.io/",
+        "tos_url": "https://netyield.io/terms",
         "status": "active",
         "ip_policy": {
             "residential": true,

@@ -465,7 +465,7 @@ class TestStartAllStacksRunningContainerWarning:
             skip_questions=True,
         )
         captured = capsys.readouterr()
-        assert "existing_container_1" in captured.out
+        assert "existing_container_1" not in captured.out
         assert "2 running containers" in captured.out
 
 
@@ -477,9 +477,10 @@ class TestStartStackMain:
         return_value=["compose.yml"],
     )
     @patch("money4band.docker.start.cls")
+    @patch("money4band.docker.start.check_saved_proxy_stacks")
     @patch("os.path.isfile", return_value=True)
     def test_main_delegates_to_start_all_stacks(
-        self, _isfile, _cls, _get_cf, mock_load, mock_start_all
+        self, _isfile, _policy, _cls, _get_cf, mock_load, mock_start_all
     ):
         from money4band.docker.start import main
 

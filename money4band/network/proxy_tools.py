@@ -3,16 +3,16 @@ from __future__ import annotations
 import logging
 import os
 import time
+from pathlib import Path
 from typing import Any
 
 from colorama import Fore, Style, just_fix_windows_console
 
 from money4band.core.dumper import write_json
 from money4band.core.loader import load_json_config
-from money4band.docker.generator import assemble_docker_compose, generate_env_file
 from money4band.docker.helper import get_active_profiles
+from money4band.docker.stack_files import prepare_stack_files
 from money4band.docker.start import start_all_stacks
-from money4band.docker.stop import stop_all_stacks
 from money4band.network.networker import validate_proxy_list
 from money4band.ui.cls import cls
 from money4band.ui.prompt import ask_question_yn
@@ -135,136 +135,81 @@ def update_multiproxy_instances(
             print("Operation canceled.")
             return
 
-    if not stop_all_stacks(instances_dir=instances_dir, skip_questions=True):
-        print(
-            f"{Fore.RED}Could not stop all stacks. Proxies were not changed.{Style.RESET_ALL}"
-        )
+    from money4band.core.loader import load_app_config_with_overlays
+    from money4band.network.proxy_policy import (
+        ProxyPolicyError,
+        proxy_plan,
+        require_proxy_app,
+    )
+
+    user_config = load_json_config(user_config_path)
+    app_config = load_app_config_with_overlays(
+        app_config_path, user_config_path=user_config_path
+    )
+    user_config.setdefault("proxies", {})["enabled"] = True
+    try:
+        require_proxy_app(proxy_plan(app_config, user_config))
+    except ProxyPolicyError as exc:
+        print(exc)
         return
+
+    configured_instances = user_config["proxies"].get("instance_projects")
+    found_instances = (
+        sorted(os.listdir(instances_dir)) if os.path.isdir(instances_dir) else []
+    )
+    instances = (
+        found_instances
+        if configured_instances is None
+        else [name for name in configured_instances if name in found_instances]
+    )
+    primary = proxies[0]
+    active_urls = []
+    for index, name in enumerate(instances, 1):
+        path = os.path.join(instances_dir, name, "user-config.json")
+        if not os.path.isfile(path):
+            continue
+        instance_config = load_json_config(path)
+        instance_config.setdefault("proxies", {})["enabled"] = True
+        try:
+            require_proxy_app(proxy_plan(app_config, instance_config))
+        except ProxyPolicyError as exc:
+            print(f"{name}: {exc}")
+            return
+        old_url = instance_config["proxies"].get("url")
+        if index < len(proxies):
+            active_urls.append(proxies[index])
+        elif old_url:
+            active_urls.append(old_url)
+
+    instance_directory = Path(instances_dir).resolve()
+    if instance_directory.parent != Path.cwd().resolve():
+        print("The proxy instance folder must be in this Money4Band installation.")
+        return
+    if len(proxies) < 1 + len(instances):
+        print("Remaining proxy instances will keep their saved addresses.")
 
     try:
-        user_config = load_json_config(user_config_path)
-        new_proxy = proxies.pop(0)
-        user_config["proxies"]["url"] = new_proxy
-        user_config["proxies"]["enabled"] = True
-
-        write_json(user_config, user_config_path)
-
-        print(f"{Fore.GREEN}Updated the main instance proxy.{Style.RESET_ALL}")
-
-        # app_config_path aliases m4b-config.json: aggregate it via the
-        # overlay loader, or the regenerated compose/.env drop every app.
-        from money4band.core.loader import load_app_config_with_overlays
-
-        app_config = load_app_config_with_overlays(
-            app_config_path, user_config_path=user_config_path
+        project = load_json_config(m4b_config_path)
+        project.setdefault("system", {}).setdefault("sleep_time", sleep_time)
+        user_config["proxies"]["url"] = primary
+        user_config["proxies"]["urls"] = [*active_urls, primary]
+        prepare_stack_files(
+            project, app_config, user_config, instances_folder=instance_directory.name
         )
-        assemble_docker_compose(
-            m4b_config_path,
-            app_config,
-            user_config_path,
-            compose_output_path="./docker-compose.yaml",
-            is_main_instance=True,
-        )
-        generate_env_file(
-            m4b_config_path,
-            app_config,
-            user_config_path,
-            env_output_path="./.env",
-            is_main_instance=True,
-        )
-    except Exception as e:
-        logger.error(f"Failed to update main instance proxy: {str(e)}")
-        print(
-            f"{Fore.RED}Failed to update main instance proxy: {str(e)}{Style.RESET_ALL}"
-        )
+        write_json(user_config, user_config_path, encrypt=True)
+    except (OSError, ValueError) as exc:
+        logger.error("Could not prepare replacement proxies: %s", exc)
+        print(f"Could not prepare replacement proxies: {exc}")
         return
 
-    # Iterate over multiproxy instances and update proxies
-    if not os.path.isdir(instances_dir):
-        os.makedirs(instances_dir, exist_ok=True)
-
-    # Check if there are any instances in the instances directory.
-    instances = sorted(os.listdir(instances_dir))
-    # Tell the user how many instances are in the instances directory.
-    logger.info(f"Found {len(instances)} instances in '{instances_dir}'.")
-    print(
-        f"{Fore.GREEN}Found {len(instances)} instances in '{instances_dir}'.{Style.RESET_ALL}"
-    )
-    # Fewer proxies than instances is not fatal: the surplus instances keep
-    # their currently assigned proxy instead of being reassigned.
-    if len(proxies) < len(instances):
-        logger.warning(
-            f"Not enough proxies for all instances. {len(instances)} instances found, {len(proxies)} proxies available."
-        )
-        print(
-            f"{Fore.YELLOW}Not enough proxies for all instances. {len(instances)} instances found, {len(proxies)} proxies available.{Style.RESET_ALL}"
-        )
-        print(
-            f"{Fore.YELLOW}The remaining instances will not be updated.{Style.RESET_ALL}"
-        )
-
-    for instance in instances:
-        if not proxies:
-            logger.warning("No more proxies available to assign.")
-            print(
-                f"{Fore.YELLOW}No more proxies available to assign. Remaining instances will not be updated.{Style.RESET_ALL}"
-            )
-            break
-
-        instance_dir = os.path.join(instances_dir, instance)
-        instance_user_config_path = os.path.join(instance_dir, "user-config.json")
-        instance_m4b_config_path = os.path.join(instance_dir, "m4b-config.json")
-        instance_app_config_path = os.path.join(instance_dir, "app-config.json")
-
-        if not os.path.isfile(instance_user_config_path):
-            logger.warning(
-                f"User config not found for instance '{instance}'. Skipping."
-            )
-            continue
-
-        # Load user-config for the instance
-        instance_user_config = load_json_config(instance_user_config_path)
-
-        # Update proxy URL
-        new_proxy = proxies.pop(0)
-        instance_user_config["proxies"]["url"] = new_proxy
-        instance_user_config["proxies"]["enabled"] = True
-
-        # Write updated user-config
-        write_json(instance_user_config, instance_user_config_path, encrypt=True)
-
-        # Log the update
-        print(
-            f"{Fore.GREEN}Updated the proxy for instance '{instance}'.{Style.RESET_ALL}"
-        )
-
-        # Regenerate docker-compose.yaml and .env files for the instance
-        assemble_docker_compose(
-            instance_m4b_config_path,
-            instance_app_config_path,
-            instance_user_config_path,
-            compose_output_path=os.path.join(instance_dir, "docker-compose.yaml"),
-        )
-        generate_env_file(
-            instance_m4b_config_path,
-            instance_app_config_path,
-            instance_user_config_path,
-            env_output_path=os.path.join(instance_dir, ".env"),
-        )
-
-        time.sleep(sleep_time)
-
-    # Start all stacks
     profiles = tuple(get_active_profiles(user_config, app_config))
     if not start_all_stacks(
-        instances_dir=instances_dir, skip_questions=True, profiles=profiles
+        instances_dir=instances_dir,
+        skip_questions=True,
+        profiles=profiles,
+        instance_projects=user_config["proxies"].get("instance_projects"),
     ):
-        print(
-            f"{Fore.RED}The new proxies were saved, but stack startup failed.{Style.RESET_ALL}"
-        )
-        return
-
-    print(f"{Fore.GREEN}Proxy settings updated and stacks started.{Style.RESET_ALL}")
+        print("The new proxies were saved, but stack startup failed.")
 
 
 def _install_limits_status_label(user_config_path: str) -> str:
