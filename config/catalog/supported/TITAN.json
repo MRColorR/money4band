@@ -63,7 +63,7 @@
             "proxy": "undocumented",
             "proxy_source": "https://titannet.gitbook.io/titan-network-en/resource-network-test/operate-nodes/l2-edge-node/installation-and-earnings/operation-on-docker",
             "proxy_notes": "Titan documents Docker and NAT behavior for this Edge image. The Docker guide does not establish upstream proxy permission.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
@@ -73,11 +73,14 @@
         },
         "docker": {
             "image_official": true,
-            "image_maintained": true,
-            "last_update": "2024-12"
+            "image_maintained": "undocumented",
+            "last_update": "2024-08",
+            "platforms": [
+                "linux/amd64"
+            ]
         },
         "earnings": {
-            "model": "compute-based",
+            "model": "Legacy Cassini L2 testnet: uptime, storage and bandwidth",
             "min_payout": "undocumented",
             "payout_methods": [
                 "undocumented"
@@ -88,9 +91,11 @@
         "confidence": "low",
         "sources": [
             "https://www.titannet.io/earn/application",
-            "https://hub.docker.com/r/nezha123/titan-edge"
+            "https://hub.docker.com/r/nezha123/titan-edge",
+            "https://hub.docker.com/r/nezha123/titan-edge/tags",
+            "https://titannet.gitbook.io/titan-network-en/resource-network-test/operate-nodes/l2-edge-node/reward-rules"
         ],
-        "last_verified": "2026-03-23"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {
@@ -103,5 +108,5 @@
         "hash": "yourTITANHash"
     },
     "profile": "universal",
-    "additional_details": "Start the container, then bind the node to your account using its identity hash. Experimental Docker integration."
+    "additional_details": "This catalog entry still uses the legacy Cassini Edge image and test1 dashboard. Current enrollment and payouts for this image are unverified."
 }

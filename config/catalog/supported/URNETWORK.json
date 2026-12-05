@@ -64,7 +64,7 @@
             "proxy": "undocumented",
             "proxy_source": "https://urnetwork-docs.vercel.app/getting-started/providing/provider-linux#proxy-configuration-optional",
             "proxy_notes": "URnetwork documents SOCKS5 through its own provider configuration. Permission for the Money4Band stack tunnel remains unverified.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
@@ -75,10 +75,14 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2026-03"
+            "last_update": "2026-12",
+            "platforms": [
+                "linux/arm64",
+                "linux/amd64"
+            ]
         },
         "earnings": {
-            "model": "undocumented",
+            "model": "Metered public bandwidth (UR protocol)",
             "min_payout": "undocumented",
             "payout_methods": [
                 "undocumented"
@@ -90,9 +94,12 @@
         "sources": [
             "https://hub.docker.com/r/bringyour/community-provider",
             "https://ur.io",
-            "https://ur.io/docs"
+            "https://ur.io/docs",
+            "https://ur.io/docs/integrate-provider",
+            "https://hub.docker.com/r/bringyour/community-provider/tags",
+            "https://ur.io/docs/overview"
         ],
-        "last_verified": "2026-11-19"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

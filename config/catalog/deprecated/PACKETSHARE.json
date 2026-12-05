@@ -46,7 +46,7 @@
     "app_details": {
         "official_name": "PacketShare",
         "publisher": "PacketShare",
-        "official_url": "https://packetshare.io",
+        "official_url": "https://hub.docker.com/r/packetshare/packetshare",
         "tos_url": "undocumented",
         "status": "deprecated",
         "device_limits": {
@@ -55,10 +55,10 @@
             "max_ips_per_account": "undocumented"
         },
         "ip_policy": {
-            "residential": true,
+            "residential": "undocumented",
             "datacenter": "undocumented",
             "vps": "undocumented",
-            "vpn": false,
+            "vpn": "undocumented",
             "proxy": "undocumented",
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
@@ -69,7 +69,13 @@
         "docker": {
             "image_official": true,
             "image_maintained": "undocumented",
-            "last_update": "unknown"
+            "last_update": "2025-06",
+            "platforms": [
+                "linux/arm64/v8",
+                "linux/arm/v6",
+                "linux/arm/v7",
+                "linux/386"
+            ]
         },
         "earnings": {
             "model": "per-GB",
@@ -86,15 +92,12 @@
         ],
         "confidence": "low",
         "sources": [
-            "https://essay.utwente.nl/fileshare/file/108490/thesis-1.pdf"
-        ]
+            "https://essay.utwente.nl/fileshare/file/108490/thesis-1.pdf",
+            "https://hub.docker.com/r/packetshare/packetshare"
+        ],
+        "last_verified": "2026-12-05"
     },
-    "referrals": [
-        {
-            "url": "https://www.packetshare.io/?code=A260871CFD822E35",
-            "contributor": "MRColorR"
-        }
-    ],
+    "referrals": [],
     "user_config_template": {
         "enabled": false,
         "email": "yourPACKETSHAREMail",
@@ -102,5 +105,6 @@
         "service_enabled": false
     },
     "profile": "residential",
-    "additional_details": "Archived: no linux/amd64 image available."
+    "additional_details": "Archived. The configured tag has no linux/amd64 image, and current enrollment and payouts are unverified.",
+    "dashboard": "https://hub.docker.com/r/packetshare/packetshare"
 }

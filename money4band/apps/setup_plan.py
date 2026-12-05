@@ -96,7 +96,7 @@ def setup_plan(
     entries = {
         app["name"].lower(): app
         for category in get_active_app_categories(catalog)
-        for app in get_category_entries(catalog, category)
+        for app in get_category_entries(catalog, category, runnable_only=True)
     }
     if edit.apps.keys() - entries.keys():
         raise ValueError("The setup edit contains an app outside the active catalog.")

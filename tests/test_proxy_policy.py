@@ -256,3 +256,46 @@ def test_explicit_proxy_override_preserves_tunnel_guard_in_compose_and_start(
     user["proxies"]["app_filter"] = "all"
     with pytest.raises(ProxyPolicyError, match="restricted"):
         check_proxy_compose(path, catalog, user)
+
+
+def test_retired_app_is_excluded_but_saved_direct_config_is_preserved(tmp_path, capsys):
+    m4b, catalog, user = _make_configs(tmp_path)
+    archived = _entry("ARCHIVED", {"proxy_supported": False})
+    archived["app_details"]["status"] = "retired"
+    catalog["supported"]["entries"] = [_entry("WORKING", {})]
+    catalog["deprecated"] = {"active": True, "entries": [archived]}
+    user["apps"] = {
+        "archived": {"enabled": True, "token": "synthetic"},
+        "working": {"enabled": True},
+    }
+    before = deepcopy(user)
+    path = tmp_path / "docker-compose.yaml"
+    with patch(
+        "money4band.docker.compose_builder.check_img_arch_support", return_value=True
+    ):
+        assemble_docker_compose(m4b, catalog, user, str(path))
+
+    assert "archived" not in yaml.safe_load(path.read_text())["services"]
+    assert "archived" in capsys.readouterr().out
+    assert user == before
+
+
+@pytest.mark.parametrize("proxy", [True, False])
+def test_archived_provider_cannot_start_from_old_compose(tmp_path, proxy):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    archived = _entry("ARCHIVED", {"proxy_supported": False})
+    archived["app_details"]["status"] = "retired"
+    catalog = {"deprecated": {"active": False, "entries": [archived]}}
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text(
+        "services:\n  proxy: {}\n  archived:\n    network_mode: service:proxy\n"
+        if proxy
+        else "services:\n  archived: {}\n"
+    )
+    with pytest.raises(ProxyPolicyError, match="archived"):
+        check_proxy_compose(
+            path,
+            catalog,
+            {"proxies": {"enabled": proxy, "app_filter": "include_restricted"}},
+        )

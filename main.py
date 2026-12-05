@@ -121,7 +121,8 @@ def _sync_bundled_catalog(installed: str, bundled: str) -> None:
                 None,
             )
             if previous is not None:
-                os.replace(previous, target)
+                if category != "deprecated":
+                    os.replace(previous, target)
             else:
                 data = loader.load_json_config(str(entry))
                 if not data:

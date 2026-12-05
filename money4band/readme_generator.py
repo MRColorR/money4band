@@ -32,6 +32,7 @@ _STATUS_EMOJI: dict[str, str] = {
     "candidate": "[soon]",
     "deprecated": "[x]",
     "discontinued": "[x]",
+    "retired": "[x]",
     "standalone": "[native]",
 }
 

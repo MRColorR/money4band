@@ -42,7 +42,11 @@ def _regenerate_stack_files(paths: ConfigPaths) -> list[str]:
     Idempotent: identical config yields identical files.
     """
     from money4band.core.dumper import write_json
-    from money4band.core.loader import load_app_config_with_overlays, load_json_config
+    from money4band.core.loader import (
+        load_app_config_with_overlays,
+        load_json_config,
+        retired_app_warnings,
+    )
     from money4band.docker.stack_files import prepare_stack_files
     from money4band.docker.start import check_saved_proxy_stacks
     from money4band.network.proxy_policy import proxy_plan
@@ -61,7 +65,7 @@ def _regenerate_stack_files(paths: ConfigPaths) -> list[str]:
     check_saved_proxy_stacks(
         paths.m4b_config, paths.user_config, base_dir=paths.base_dir
     )
-    return [
+    return retired_app_warnings(app_config, user_config) + [
         f"{name}: {item.reason}"
         for name, item in plan.items()
         if item.status != "verified"

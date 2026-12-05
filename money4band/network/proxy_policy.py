@@ -8,7 +8,11 @@ from typing import Any, Literal
 
 import yaml
 
-from money4band.core.loader import get_active_app_categories, get_category_entries
+from money4band.core.loader import (
+    get_active_app_categories,
+    get_category_entries,
+    retired_app_names,
+)
 
 
 class ProxyPolicyError(ValueError):
@@ -32,6 +36,8 @@ def assess_proxy_app(app: dict[str, Any], exit_type: str = "mixed") -> ProxyDeci
     notes = policy.get("proxy_notes")
     if not isinstance(notes, str) or not notes.strip():
         notes = None
+    if details.get("status") == "retired":
+        return ProxyDecision("blocked", notes or "this app was retired", source)
     if policy.get("proxy_supported") is False:
         return ProxyDecision(
             "blocked", notes or "Money4Band keeps this tunnel route disabled", source
@@ -106,6 +112,7 @@ def proxy_plan(
         for category in get_active_app_categories(catalog)
         for app in get_category_entries(catalog, category)
         if selected.get(app["name"].lower(), {}).get("enabled")
+        and (app.get("app_details") or {}).get("status") != "retired"
     }
 
 
@@ -131,6 +138,12 @@ def check_proxy_compose(
 ) -> None:
     with Path(path).open(encoding="utf-8") as file:
         services = (yaml.safe_load(file) or {}).get("services", {})
+    retired = set(services) & retired_app_names(catalog)
+    if retired:
+        names = ", ".join(sorted(retired))
+        raise ProxyPolicyError(
+            f"Regenerate the stack before starting. Retired apps: {names}."
+        )
     proxy_settings = config.get("proxies", {})
     proxy_selected = proxy_settings.get("enabled")
     if proxy_selected is False and "proxy" in services:

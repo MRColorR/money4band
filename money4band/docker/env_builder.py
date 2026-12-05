@@ -157,7 +157,7 @@ def build_env_lines(
     # Add app-specific configurations only if the app is enabled
     apps_categories = get_active_app_categories(app_config)
     for category in apps_categories:
-        for app in get_category_entries(app_config, category):
+        for app in get_category_entries(app_config, category, runnable_only=True):
             app_name = app["name"].upper()
             app_lower = app["name"].lower()
             app_flags = app.get("flags", {})

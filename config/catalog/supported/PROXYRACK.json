@@ -57,17 +57,17 @@
         "device_limits": {
             "max_devices_per_account": 500,
             "max_devices_per_ip": "undocumented",
-            "max_ips_per_account": 500
+            "max_ips_per_account": "undocumented"
         },
         "ip_policy": {
             "residential": true,
             "datacenter": true,
             "vps": true,
-            "vpn": "partial",
+            "vpn": "undocumented",
             "proxy": "undocumented",
             "proxy_source": "https://help.proxyrack.com/en/articles/16973950-how-can-i-earn-money-through-your-peer-program",
             "proxy_notes": "Proxyrack documents direct residential and datacenter Peer connections. Its Peer guide does not establish upstream proxy permission.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "mobile": "undocumented",
             "adjacent_ips_accepted": true,
             "adjacent_ips_max": "undocumented",
@@ -78,27 +78,36 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2024-09"
+            "last_update": "2025-07",
+            "platforms": [
+                "linux/amd64"
+            ]
         },
         "earnings": {
             "model": "per-GB",
-            "min_payout": "$5",
+            "min_payout": "See account dashboard",
             "payout_methods": [
                 "PayPal",
                 "gift cards",
                 "wire transfer"
             ],
-            "avg_monthly_residential_usd": "0.5-2",
-            "avg_monthly_datacenter_usd": "0.2-1"
+            "avg_monthly_residential_usd": "unknown",
+            "avg_monthly_datacenter_usd": "unknown",
+            "rates_usd_per_gb": {
+                "residential": 0.5,
+                "datacenter": 0.05
+            }
         },
         "confidence": "high",
         "sources": [
             "https://help.proxyrack.com/en/articles/6532812-device-limit",
             "https://help.proxyrack.com/en/articles/6532823-when-will-i-get-my-payout",
             "https://www.proxyrack.com/become-a-peer/",
-            "https://hub.docker.com/r/proxyrack/pop"
+            "https://hub.docker.com/r/proxyrack/pop",
+            "https://help.proxyrack.com/en/articles/9722403-what-is-the-payout-rate-for-the-peer-program",
+            "https://help.proxyrack.com/en/articles/13830908-device-limit-single-account-policy"
         ],
-        "last_verified": "2026-03-21"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

@@ -92,7 +92,6 @@ Start with a **built-in app** and select its name to visit the provider. Some li
 | [**Mysterium**](https://mystnodes.co/?referral_code=Tc7RaS7Fm12K3Xun6mlU9q9hbnjojjl9aRBW8ZA9) | Built into Money4Band |
 | [**NetYield**](https://netyield.io/register?ref=MKL0VKGM) | Built into Money4Band |
 | [**PacketStream**](https://packetstream.io/share-bandwidth/?psr=v3wayrm3g9) | Built into Money4Band |
-| [**Pawns (IPRoyal)**](https://pawns.app/?r=MiNe) | Built into Money4Band |
 | [**ProxyBase**](https://peer.proxybase.org/dashboard/signup?referral=XfOz3zeURm) | Built into Money4Band |
 | [**ProxyLite**](https://proxylite.ru/?r=PJTKXWN3) | Built into Money4Band |
 | [**Proxyrack Peer Program**](https://peer.proxyrack.com/ref/myoas6qttvhuvkzh8ffx90ns1ouhwgilfgamo5ex) | Built into Money4Band |
@@ -101,6 +100,7 @@ Start with a **built-in app** and select its name to visit the provider. Some li
 | [**TraffMonetizer**](https://traffmonetizer.io/?aff=366499) | Built into Money4Band |
 | [**URnetwork**](https://ur.io/c?bonus=YDATQM) (code: `YDATQM`) | Built into Money4Band |
 | [**EarnApp**](https://earnapp.com/i/3zulx7k) | Standalone install |
+| [**Pawns.app (surveys and games)**](https://pawns.app/) | Standalone install |
 | [**ByteBenefit**](https://bytebenefit.io/invited?ref=FrrXA1) | Candidate (see app directory) |
 | [**Bytelixir**](https://bytelixir.com) | Candidate (see app directory) |
 | [**Ebesucher**](https://www.ebesucher.com/?ref=mindlessnerds) | Candidate (see app directory) |
@@ -108,13 +108,14 @@ Start with a **built-in app** and select its name to visit the provider. Some li
 | [**Salad**](https://salad.com) | Candidate (see app directory) |
 | [**UpRock**](https://uprock.com) | Candidate (see app directory) |
 | [**Adnade**](https://adnade.com) | Archived |
-| [**BearShare**](https://bearshare.io) | Archived |
+| [**BearShare**](https://hub.docker.com/r/bearshare/bearshare) | Archived |
 | [**Dawn Internet**](https://dawninternet.com?code=xo23vynw) (code: `xo23vynw`) | Archived |
 | [**Earn.cc**](https://earn.cc) | Archived |
 | [**GaGaNode**](https://www.gaganode.com) | Archived |
 | [**Gradient**](https://app.gradient.network/signup?code=9WOBKP) (code: `9WOBKP`) | Archived |
 | [**Grass (Wynd Network)**](https://app.grass.io/register?referralCode=qyvJmxgNUhcLo2f) | Archived |
-| [**PacketShare**](https://www.packetshare.io/?code=A260871CFD822E35) | Archived |
+| [**PacketShare**](https://hub.docker.com/r/packetshare/packetshare) | Archived |
+| [**Pawns.app (legacy Traffic Sharing)**](https://pawns.app) | Archived |
 | [**Peer2Profit**](https://t.me/peer2profit_app_bot?start=165849012262da8d0aa13c8) | Archived |
 | [**SpeedShare**](https://speedshare.app/?ref=mindlessnerd) | Archived |
 | [**Spide Network**](https://spide.network/register.html?206a39) | Archived |

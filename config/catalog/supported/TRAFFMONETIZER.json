@@ -66,7 +66,7 @@
             "proxy": false,
             "proxy_source": "https://traffmonetizer.io/terms-of-service/",
             "proxy_notes": "Traffmonetizer prohibits proxies and VPNs and requires an eligible residential IP.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
@@ -77,25 +77,29 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2025-01"
+            "last_update": "2026-11",
+            "platforms": [
+                "linux/amd64"
+            ]
         },
         "earnings": {
             "model": "per-GB (credits)",
             "min_payout": "$10 (wire transfer: $1,000)",
             "payout_methods": [
-                "USDT (TRC20; check dashboard for other networks)",
-                "wire transfer ($1,000 minimum)"
+                "USDT (TRC20)",
+                "Wire transfer ($1,000 minimum)"
             ],
-            "avg_monthly_residential_usd": "0.5-2",
+            "avg_monthly_residential_usd": "unknown",
             "avg_monthly_datacenter_usd": "unknown"
         },
         "confidence": "medium",
         "sources": [
             "https://traffmonetizer.io/",
             "https://traffmonetizer.io/terms-of-service/",
-            "https://hub.docker.com/r/traffmonetizer/cli_v2"
+            "https://hub.docker.com/r/traffmonetizer/cli_v2",
+            "https://hub.docker.com/r/traffmonetizer/cli_v2/tags"
         ],
-        "last_verified": "2026-11-19"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

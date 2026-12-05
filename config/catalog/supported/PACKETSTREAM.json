@@ -65,7 +65,7 @@
             "proxy": "undocumented",
             "proxy_source": "https://packetstream.io/terms-of-service/",
             "proxy_notes": "Money4Band keeps the proxy route disabled. The Packeter terms cover authorized connections and do not explicitly authorize using another proxy.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "proxy_supported": false,
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
@@ -77,7 +77,14 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2024-12"
+            "last_update": "2026-11",
+            "platforms": [
+                "linux/386",
+                "linux/amd64",
+                "linux/arm/v6",
+                "linux/arm/v7",
+                "linux/arm64"
+            ]
         },
         "earnings": {
             "model": "per-GB",
@@ -85,15 +92,20 @@
             "payout_methods": [
                 "PayPal"
             ],
-            "avg_monthly_residential_usd": "0.5-1.5",
-            "avg_monthly_datacenter_usd": null
+            "avg_monthly_residential_usd": "unknown",
+            "avg_monthly_datacenter_usd": null,
+            "rates_usd_per_gb": {
+                "eligible": 0.1
+            }
         },
         "confidence": "high",
         "sources": [
             "https://packetstream.io/share-bandwidth/",
-            "https://packetstream.io/install.sh"
+            "https://packetstream.io/install.sh",
+            "https://packetstream.io/terms-of-service/",
+            "https://packetstream.io/pricing/"
         ],
-        "last_verified": "2026-03-21"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

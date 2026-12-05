@@ -63,7 +63,7 @@
             "proxy": false,
             "proxy_source": "https://peer.proxybase.org/#faq",
             "proxy_notes": "ProxyBase Peer flags VPN and proxy connections as invalid. Direct server connections have their own published rate.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "mobile": "undocumented",
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
@@ -75,6 +75,11 @@
             "image_official": true,
             "image_maintained": true,
             "architectures": [
+                "linux/amd64",
+                "linux/arm64",
+                "linux/arm/v7"
+            ],
+            "platforms": [
                 "linux/amd64",
                 "linux/arm64",
                 "linux/arm/v7"
@@ -100,9 +105,10 @@
         "confidence": "medium",
         "sources": [
             "https://peer.proxybase.org/",
-            "https://github.com/proxybaseorg/Peer-App-Universal-Releases"
+            "https://github.com/proxybaseorg/Peer-App-Universal-Releases",
+            "https://peer.proxybase.org/#faq"
         ],
-        "last_verified": "2026-11-20"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

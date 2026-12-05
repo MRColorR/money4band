@@ -65,9 +65,9 @@
             "vps": true,
             "vpn": "undocumented",
             "proxy": "undocumented",
-            "proxy_source": "https://bitping.com/help/nodes/docker-and-bitpingd/",
-            "proxy_notes": "Bitping documents serving proxy traffic from a node. It does not document routing that node through another proxy.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_source": "https://bitping.com/help/nodes/how-earnings-work",
+            "proxy_notes": "Bitping recognizes node proxy/VPN status as a factor in job earnings. Public docs do not establish eligibility through the Money4Band tunnel.",
+            "proxy_reviewed": "2026-12-05",
             "mobile": false,
             "adjacent_ips_accepted": true,
             "adjacent_ips_max": "undocumented",
@@ -78,25 +78,33 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2025-01"
+            "last_update": "2026-10",
+            "platforms": [
+                "linux/amd64",
+                "linux/arm64",
+                "linux/arm/v7",
+                "linux/arm/v6"
+            ]
         },
         "earnings": {
             "model": "task-based (network monitoring)",
             "min_payout": "More than $0.05",
             "payout_methods": [
-                "SOL (see dashboard for available currencies)"
+                "SOL"
             ],
-            "avg_monthly_residential_usd": "0.1-1",
-            "avg_monthly_datacenter_usd": "0.1-1"
+            "avg_monthly_residential_usd": "unknown",
+            "avg_monthly_datacenter_usd": "unknown"
         },
         "confidence": "high",
         "sources": [
             "https://bitping.com/help/nodes/system-requirements",
             "https://bitping.com/help/nodes/installing-the-node/",
             "https://bitping.com/help/nodes/troubleshooting-solana-payouts",
-            "https://bitping.com/help/nodes/troubleshooting-protocols"
+            "https://bitping.com/help/nodes/troubleshooting-protocols",
+            "https://bitping.com/help/nodes/how-earnings-work",
+            "https://bitping.com/blog/bitpings-solana-transition/"
         ],
-        "last_verified": "2026-03-21"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

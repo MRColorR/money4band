@@ -9,6 +9,15 @@
           "ip_policy": {
             "residential": true,
             "datacenter": false
+          },
+          "tos_url": "https://earnapp.com/user-agreement",
+          "last_verified": "2026-12-05",
+          "earnings": {
+            "model": "Usage-qualified hourly rate",
+            "rates_usd_per_hour_max": {
+              "usa": 0.0138,
+              "other_regions": 0.0069
+            }
           }
         },
         "referrals": [
@@ -16,6 +25,14 @@
             "url": "https://earnapp.com/i/3zulx7k"
           }
         ]
+      },
+      {
+        "name": "PAWNSAPP",
+        "app_details": {
+          "official_name": "Pawns.app (surveys and games)",
+          "official_url": "https://pawns.app/",
+          "status": "standalone"
+        }
       }
     ]
   },

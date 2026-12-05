@@ -15,7 +15,14 @@ class TestAppConfigCommands(unittest.TestCase):
         }
 
         honeygain_cmd = apps_by_name["HONEYGAIN"]["compose_config"].get("command")
-        iproyal_cmd = apps_by_name["IPROYALPAWNS"]["compose_config"].get("command")
+        self.assertNotIn("IPROYALPAWNS", apps_by_name)
+        pawns = next(
+            app
+            for app in get_category_entries(app_config, "deprecated")
+            if app["name"] == "IPROYALPAWNS"
+        )
+        self.assertEqual(pawns["app_details"]["status"], "retired")
+        iproyal_cmd = pawns["compose_config"]["command"]
         traff_cmd = apps_by_name["TRAFFMONETIZER"]["compose_config"].get("command")
 
         self.assertIsInstance(honeygain_cmd, list)

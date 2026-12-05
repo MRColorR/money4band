@@ -33,6 +33,7 @@ from money4band.core.loader import (
     get_category_entries,
     load_json_config,
     resolve_catalog_config,
+    retired_app_warnings,
 )
 from money4band.docker.checker import check_img_arch_support, get_compatible_tag
 from money4band.docker.helper import show_spinner
@@ -156,6 +157,8 @@ def assemble_docker_compose(
             "default_docker_platform", "linux/amd64"
         )
         proxy_enabled = user_config["proxies"].get("enabled", False)
+        for warning in retired_app_warnings(app_config, user_config):
+            print(warning)
         plan = proxy_plan(app_config, user_config)
         require_proxy_app(plan)
         blocked = blocked_proxy_apps(plan)
@@ -178,7 +181,7 @@ def assemble_docker_compose(
         app_ports_transferred = {}
 
         for category in apps_categories:
-            for app in get_category_entries(app_config, category):
+            for app in get_category_entries(app_config, category, runnable_only=True):
                 app_name = app["name"].lower()
                 if app_name in blocked:
                     continue

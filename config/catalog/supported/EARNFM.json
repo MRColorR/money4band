@@ -53,7 +53,7 @@
         "device_limits": {
             "max_devices_per_account": "undocumented",
             "max_devices_per_ip": "undocumented",
-            "max_ips_per_account": "undocumented"
+            "max_ips_per_account": 50
         },
         "ip_policy": {
             "residential": true,
@@ -63,10 +63,10 @@
             "proxy": false,
             "proxy_source": "https://help.earn.fm/portal/en/kb/articles/why-was-my-ip-not-allowed-to-join-earnfm",
             "proxy_notes": "EarnFM blocks proxy and VPN connections for the standard sharing client.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "mobile": true,
-            "adjacent_ips_accepted": true,
-            "adjacent_ips_max": "unlimited",
+            "adjacent_ips_accepted": "undocumented",
+            "adjacent_ips_max": "undocumented",
             "ipv6": "undocumented",
             "geo_restrictions": "none known",
             "quality_notes": "The standard client requires residential connections. Datacenter IPs, VPNs and proxies are not permitted."
@@ -74,10 +74,15 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2025-04",
+            "last_update": "2026-11",
             "alternative_images": {
                 "fleetshare": "earnfm/fleetshare"
-            }
+            },
+            "platforms": [
+                "linux/amd64",
+                "linux/arm64",
+                "linux/arm/v7"
+            ]
         },
         "earnings": {
             "model": "per-GB",
@@ -87,9 +92,9 @@
                 "BTC",
                 "LTC",
                 "USDT TRC20",
-                "gift cards"
+                "Amazon.com or Starbucks gift cards (US)"
             ],
-            "avg_monthly_residential_usd": "0.6-3",
+            "avg_monthly_residential_usd": "unknown",
             "avg_monthly_datacenter_usd": null
         },
         "confidence": "high",
@@ -99,9 +104,10 @@
             "https://help.earn.fm/portal/en/kb/articles/can-i-run-earnfm-at-scale-8-10-2023",
             "https://earn.fm/fleetshare",
             "https://help.earn.fm/portal/en/kb/technical-questions",
-            "https://help.earn.fm/portal/en/kb/articles/what-payment-methods-are-there"
+            "https://help.earn.fm/portal/en/kb/articles/what-payment-methods-are-there",
+            "https://help.earn.fm/portal/en/kb/articles/how-many-ips-can-i-connect-on-my-account"
         ],
-        "last_verified": "2026-03-21"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

@@ -219,14 +219,39 @@ def get_active_app_categories(app_config: dict[str, Any]) -> list[str]:
 
 
 def get_category_entries(
-    app_config: dict[str, Any], category: str
+    app_config: dict[str, Any], category: str, *, runnable_only: bool = False
 ) -> list[dict[str, Any]]:
-    """Return the entries list for *category*, or ``[]`` if missing."""
+    """Return category entries, optionally excluding retired integrations."""
     cat = app_config.get(category)
     if isinstance(cat, dict):
         entries: list[dict[str, Any]] = cat.get("entries", [])
+        if runnable_only:
+            return [
+                entry
+                for entry in entries
+                if (entry.get("app_details") or {}).get("status") != "retired"
+            ]
         return entries
     return []
+
+
+def retired_app_names(app_config: dict[str, Any]) -> set[str]:
+    return {
+        entry["name"].lower()
+        for entry in get_category_entries(app_config, "deprecated")
+        if (entry.get("app_details") or {}).get("status") == "retired"
+    }
+
+
+def retired_app_warnings(
+    app_config: dict[str, Any], user_config: dict[str, Any]
+) -> list[str]:
+    selected = user_config.get("apps", {})
+    return [
+        f"{name}: retired from managed deployments. Saved settings and data are retained."
+        for name in sorted(retired_app_names(app_config))
+        if selected.get(name, {}).get("enabled")
+    ]
 
 
 def get_install_limit(app_entry: dict[str, Any]) -> int:

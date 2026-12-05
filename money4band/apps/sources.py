@@ -32,6 +32,7 @@ from __future__ import annotations
 import logging
 import sys
 from abc import ABC, abstractmethod
+from datetime import date
 from pathlib import Path
 from typing import Any
 
@@ -94,6 +95,22 @@ class CatalogSource(ABC):
         )
 
 
+def _newer_catalog_review(shipped: object, installed: object) -> bool:
+    try:
+        shipped_date = (
+            date.fromisoformat(shipped) if isinstance(shipped, str) else date.min
+        )
+    except ValueError:
+        return False
+    try:
+        installed_date = (
+            date.fromisoformat(installed) if isinstance(installed, str) else date.min
+        )
+    except ValueError:
+        installed_date = date.min
+    return shipped_date > installed_date
+
+
 class LocalSource(CatalogSource):
     """On-disk catalog source reading per-file bundles.
 
@@ -137,9 +154,46 @@ class LocalSource(CatalogSource):
         if self.name == "builtin" and self.path == "catalog" and bundle_dir:
             # A one-file update replaces the executable while keeping the
             # original catalog on disk. Apply its bundled retirements on read.
-            retired = read_entries_dir(
-                Path(bundle_dir) / "config" / "catalog", "deprecated"
-            )
+            bundle_catalog = Path(bundle_dir) / "config" / "catalog"
+            reviewed = {
+                entry["name"].upper(): entry.get("app_details", {})
+                for category in CATEGORIES
+                for entry in read_entries_dir(bundle_catalog, category)
+                if isinstance(entry.get("name"), str)
+            }
+            for category in CATEGORIES:
+                for entry in entries[category]:
+                    bundled = reviewed.get(str(entry.get("name", "")).upper(), {})
+                    if not bundled or not isinstance(bundled, dict):
+                        continue
+                    details = entry.get("app_details")
+                    if not isinstance(details, dict):
+                        details = entry["app_details"] = {}
+                    policy = bundled.get("ip_policy")
+                    if isinstance(policy, dict):
+                        existing = details.get("ip_policy")
+                        existing = existing if isinstance(existing, dict) else {}
+                        if _newer_catalog_review(
+                            policy.get("proxy_reviewed"), existing.get("proxy_reviewed")
+                        ):
+                            existing = {**existing, **policy}
+                        if policy.get("proxy_supported") is False:
+                            existing["proxy_supported"] = False
+                        if existing:
+                            details["ip_policy"] = existing
+                    if _newer_catalog_review(
+                        bundled.get("last_verified"), details.get("last_verified")
+                    ):
+                        for field in (
+                            "docker",
+                            "earnings",
+                            "sources",
+                            "tos_url",
+                            "last_verified",
+                        ):
+                            if field in bundled:
+                                details[field] = bundled[field]
+            retired = read_entries_dir(bundle_catalog, "deprecated")
             retired = [entry for entry in retired if isinstance(entry.get("name"), str)]
             retired_names = {entry["name"].upper() for entry in retired}
             for category in CATEGORIES:

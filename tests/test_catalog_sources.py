@@ -589,3 +589,61 @@ class TestAbstractBase:
     def test_cannot_instantiate(self) -> None:
         with pytest.raises(TypeError):
             CatalogSource(name="x", default_source="builtin")  # type: ignore[abstract]
+
+
+@pytest.mark.parametrize(
+    "details",
+    [
+        {
+            "ip_policy": {
+                "proxy": False,
+                "local_note": "keep",
+                "proxy_reviewed": "undocumented",
+            }
+        },
+        None,
+        "older malformed entry",
+    ],
+)
+def test_frozen_builtin_refreshes_policy_and_earnings_without_touching_local_catalog(
+    config_with_bundles, tmp_path, monkeypatch, details
+):
+    installed = write_entry(
+        {
+            "name": "ALPHA",
+            "compose_config": {"image": "local/custom:1"},
+            "app_details": details,
+        },
+        config_with_bundles,
+        "supported",
+    )
+    local_bytes = installed.read_bytes()
+    bundle = tmp_path / "bundle"
+    write_entry(
+        {
+            "name": "ALPHA",
+            "compose_config": {"image": "example/provider:2"},
+            "app_details": {
+                "ip_policy": {
+                    "proxy": "undocumented",
+                    "proxy_supported": False,
+                    "proxy_reviewed": "2026-12-05",
+                },
+                "earnings": {"min_payout": "$5"},
+                "last_verified": "2026-12-05",
+            },
+        },
+        bundle / "config" / "m4b-config.json",
+        "supported",
+    )
+    monkeypatch.setattr(sys, "_MEIPASS", str(bundle), raising=False)
+    alpha = LocalSource(path="catalog", name="builtin").load(config_with_bundles)[
+        "supported"
+    ][0]
+
+    assert alpha["compose_config"]["image"] == "local/custom:1"
+    assert alpha["app_details"]["ip_policy"]["proxy_supported"] is False
+    if isinstance(details, dict):
+        assert alpha["app_details"]["ip_policy"]["local_note"] == "keep"
+    assert alpha["app_details"]["earnings"]["min_payout"] == "$5"
+    assert installed.read_bytes() == local_bytes

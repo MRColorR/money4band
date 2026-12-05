@@ -633,9 +633,15 @@ async def container_action(container: str, action: str) -> dict[str, str]:
         raise HTTPException(status_code=404, detail="Money4Band container not found")
 
     if action in {"start", "restart"}:
+        from money4band.api._deps import load_app_config
+        from money4band.core.loader import retired_app_names
         from money4band.docker.start import check_saved_proxy_stacks
 
         try:
+            if target["service"] in retired_app_names(load_app_config()):
+                raise ProxyPolicyError(
+                    f"{target['service']} is retired. Stop or remove its old deployment."
+                )
             await asyncio.to_thread(
                 check_saved_proxy_stacks,
                 paths.app_config,

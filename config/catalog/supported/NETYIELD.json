@@ -33,7 +33,7 @@
             "proxy": "undocumented",
             "proxy_source": "https://netyield.io/terms",
             "proxy_notes": "NetYield requires authorization for the connection you enroll. Its terms do not establish an upstream proxy mode.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "residential": true,
             "datacenter": true,
             "vps": true,
@@ -41,13 +41,32 @@
             "ipv6": "undocumented",
             "quality_notes": "Hosting, datacenter, residential and mobile IPv4 connections are eligible."
         },
-        "docker": {"image_official": true, "image_maintained": true},
+        "docker": {
+            "image_official": true,
+            "image_maintained": true,
+            "platforms": [
+                "linux/amd64",
+                "linux/arm64"
+            ],
+            "last_update": "2026-10"
+        },
         "earnings": {
             "model": "per-GB",
-            "payout_methods": ["USDC"],
-            "rates_usd_per_gb": {"datacenter": 0.05, "residential": 0.10, "mobile": 0.20}
+            "payout_methods": [
+                "USDC (Solana)"
+            ],
+            "rates_usd_per_gb": {
+                "datacenter": 0.05,
+                "residential": 0.1,
+                "mobile": 0.2
+            },
+            "min_payout": "Varies by account and jurisdiction"
         },
-        "sources": ["https://netyield.io/", "https://hub.docker.com/r/netyield/peer-client"],
-        "last_verified": "2026-11-06"
+        "sources": [
+            "https://netyield.io/",
+            "https://hub.docker.com/r/netyield/peer-client",
+            "https://netyield.io/faq"
+        ],
+        "last_verified": "2026-12-05"
     }
 }

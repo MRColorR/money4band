@@ -43,7 +43,7 @@
     "app_details": {
         "official_name": "BearShare",
         "publisher": "BearShare",
-        "official_url": "https://bearshare.io",
+        "official_url": "https://hub.docker.com/r/bearshare/bearshare",
         "tos_url": "undocumented",
         "status": "deprecated",
         "device_limits": {
@@ -52,7 +52,7 @@
             "max_ips_per_account": "undocumented"
         },
         "ip_policy": {
-            "residential": true,
+            "residential": "undocumented",
             "datacenter": "undocumented",
             "vps": "undocumented",
             "vpn": "undocumented",
@@ -66,7 +66,10 @@
         "docker": {
             "image_official": true,
             "image_maintained": "undocumented",
-            "last_update": "2024-12"
+            "last_update": "2024-09",
+            "platforms": [
+                "linux/amd64"
+            ]
         },
         "earnings": {
             "model": "undocumented",
@@ -78,7 +81,10 @@
             "avg_monthly_datacenter_usd": "unknown"
         },
         "confidence": "low",
-        "sources": []
+        "sources": [
+            "https://hub.docker.com/r/bearshare/bearshare"
+        ],
+        "last_verified": "2026-12-05"
     },
     "referrals": [],
     "user_config_template": {

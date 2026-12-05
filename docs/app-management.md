@@ -8,6 +8,13 @@
 
 See the [app directory](APPS.md) for the complete list and each app’s status.
 Supported and candidate categories are enabled by default; archived apps are disabled.
+
+Pawns.app ended consumer bandwidth sharing. The legacy Docker entry appears in
+the archive and is excluded when generating a new deployment. Upgrading
+retains saved settings and volumes and leaves running containers alone.
+A later managed deployment reconciles services with the regenerated files.
+The standalone Pawns rewards app is listed alongside EarnApp in the app
+directory.
 Enable optional catalog sources through **App Catalog & Links**, then choose
 your apps in **Setup Apps**. Category and source settings are also available
 through the CLI and API. Existing preferences are preserved during upgrades.

@@ -79,7 +79,7 @@
             "proxy": "undocumented",
             "proxy_source": "https://www.mystnodes.com/legal/terms-and-conditions",
             "proxy_notes": "Money4Band keeps the proxy route disabled. MystNodes' published node terms do not explicitly authorize an upstream proxy.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "proxy_supported": false,
             "mobile": "undocumented",
             "adjacent_ips_accepted": true,
@@ -91,18 +91,21 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2025-03"
+            "last_update": "2026-11",
+            "platforms": [
+                "linux/amd64",
+                "linux/arm64",
+                "linux/arm/v7"
+            ]
         },
         "earnings": {
             "model": "per-GB + per-session (MYST token)",
-            "min_payout": "None (continuous streaming to wallet)",
+            "min_payout": "5 MYST for automatic settlement; manual settlement available",
             "payout_methods": [
-                "MYST token",
-                "ETH",
-                "BNB"
+                "MYST (Polygon)"
             ],
-            "avg_monthly_residential_usd": "1-15",
-            "avg_monthly_datacenter_usd": "0.5-3"
+            "avg_monthly_residential_usd": "unknown",
+            "avg_monthly_datacenter_usd": "unknown"
         },
         "warnings": [
             "Requires /dev/net/tun and NET_ADMIN."
@@ -113,9 +116,11 @@
             "https://hub.docker.com/r/mysteriumnetwork/myst",
             "https://github.com/mysteriumnetwork/node",
             "https://help.mystnodes.com/en/articles/8005230-tun-device-errors-and-troubleshooting",
-            "https://help.mystnodes.com/en/articles/8006242-running-a-mystnodes-as-docker-image-on-windows-and-macos-hosts"
+            "https://help.mystnodes.com/en/articles/8006242-running-a-mystnodes-as-docker-image-on-windows-and-macos-hosts",
+            "https://help.mystnodes.com/en/articles/8004202-manual-and-auto-settlements",
+            "https://help.mystnodes.com/en/articles/8005144-where-do-i-check-and-withdraw-my-earnings"
         ],
-        "last_verified": "2026-03-21"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

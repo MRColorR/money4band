@@ -51,11 +51,11 @@
     },
     "install_limit": 1,
     "app_details": {
-        "official_name": "Pawns (IPRoyal)",
+        "official_name": "Pawns.app (legacy Traffic Sharing)",
         "publisher": "IPRoyal",
         "official_url": "https://pawns.app",
         "tos_url": "https://pawns.app/terms-of-use/",
-        "status": "active",
+        "status": "retired",
         "device_limits": {
             "max_devices_per_account": "unlimited",
             "max_devices_per_ip": 1,
@@ -63,36 +63,38 @@
             "notes": "One device per public IP."
         },
         "ip_policy": {
-            "residential": true,
+            "residential": false,
             "datacenter": false,
             "vps": false,
             "vpn": false,
             "proxy": false,
-            "proxy_source": "https://help.pawns.app/en/articles/8644293-can-i-use-pawns-app-with-vpn-proxies",
-            "proxy_notes": "Pawns.app prohibits proxies and VPNs for Traffic Sharing. Check whether Traffic Sharing is still available for your device.",
-            "proxy_reviewed": "2026-12-03",
-            "mobile": true,
+            "proxy_source": "https://pawns.app/llm-info/",
+            "proxy_notes": "Pawns.app discontinued consumer Traffic Sharing.",
+            "proxy_reviewed": "2026-12-05",
+            "mobile": false,
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
             "ipv6": "undocumented",
             "geo_restrictions": "none known",
-            "quality_notes": "Residential and mobile connections only."
+            "quality_notes": "Residential and mobile connections only.",
+            "proxy_supported": false
         },
         "docker": {
             "image_official": true,
-            "image_maintained": true,
-            "last_update": "2024-10"
+            "image_maintained": "undocumented",
+            "last_update": "2026-08",
+            "platforms": [
+                "linux/amd64",
+                "linux/arm/v7",
+                "linux/arm64",
+                "linux/arm/v6"
+            ]
         },
         "earnings": {
-            "model": "per-GB",
-            "min_payout": "$5",
-            "payout_methods": [
-                "PayPal",
-                "crypto",
-                "gift cards"
-            ],
-            "avg_monthly_residential_usd": "0.5-2",
-            "avg_monthly_datacenter_usd": null
+            "model": "Consumer bandwidth sharing discontinued",
+            "payout_methods": [],
+            "avg_monthly_residential_usd": "unknown",
+            "avg_monthly_datacenter_usd": "unknown"
         },
         "confidence": "high",
         "sources": [
@@ -102,19 +104,13 @@
             "https://pawns.app/terms-of-use/",
             "https://pawns.app/llm-info/"
         ],
-        "last_verified": "2026-03-21"
+        "last_verified": "2026-12-05"
     },
-    "referrals": [
-        {
-            "url": "https://pawns.app/?r=MiNe",
-            "contributor": "MRColorR"
-        }
-    ],
     "user_config_template": {
         "enabled": false,
         "email": "yourIPROYALPAWNSMail",
         "password": "yourIPROYALPAWNSPw"
     },
     "profile": "residential",
-    "additional_details": "Pawns.app's public materials conflict on current Traffic Sharing availability. Check your account before relying on Docker earnings. Use your account email and password. The Docker CLI has no OTP or API-key option. For the error \"please use SDK or gui app\", contact Pawns support or use the official desktop app."
+    "additional_details": "Pawns.app discontinued consumer Traffic Sharing. The standalone app offers surveys, games and other rewards. Stored Money4Band configuration and volumes are retained."
 }

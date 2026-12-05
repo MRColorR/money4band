@@ -50,40 +50,45 @@
             "residential": true,
             "datacenter": true,
             "vps": true,
-            "vpn": "partial",
+            "vpn": "undocumented",
             "proxy": "undocumented",
             "proxy_source": "https://repocket.com/terms-and-conditions",
             "proxy_notes": "Repocket restricts proxies used for abuse, evasion or manipulation. General permission to share through another proxy is unverified.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "mobile": true,
             "adjacent_ips_accepted": true,
             "adjacent_ips_max": "undocumented",
             "ipv6": "undocumented",
             "geo_restrictions": "none known",
-            "quality_notes": "Residential, datacenter and mobile connections are accepted."
+            "quality_notes": "Authorized server and container environments can participate where eligible. The upstream proxy policy and current rate depend on the terms and account."
         },
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2024-12"
+            "last_update": "2026-09",
+            "platforms": [
+                "linux/amd64",
+                "linux/arm64"
+            ]
         },
         "earnings": {
-            "model": "per-GB",
-            "min_payout": "$20",
+            "model": "Primarily per qualifying GB; rate varies",
+            "min_payout": "Depends on the payout method",
             "payout_methods": [
-                "PayPal",
-                "crypto"
+                "See account dashboard for available methods"
             ],
-            "avg_monthly_residential_usd": "1-5",
-            "avg_monthly_datacenter_usd": "0.5-2"
+            "avg_monthly_residential_usd": "unknown",
+            "avg_monthly_datacenter_usd": "unknown"
         },
         "confidence": "medium",
         "sources": [
             "https://essay.utwente.nl/fileshare/file/108490/thesis-1.pdf",
             "https://blog.vpslog.org/blog/profit/",
-            "https://hub.docker.com/r/repocket/repocket"
+            "https://hub.docker.com/r/repocket/repocket",
+            "https://repocket.com/internet-sharing-policy",
+            "https://repocket.com/payment-and-rewards-policy"
         ],
-        "last_verified": "2026-03-21"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

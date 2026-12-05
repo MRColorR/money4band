@@ -73,27 +73,33 @@
             "proxy": false,
             "proxy_source": "https://support.honeygain.com/hc/en-us/articles/30688524338332-How-can-I-ensure-that-my-account-will-not-be-suspended",
             "proxy_notes": "Honeygain prohibits using a proxy or VPN to change the app's IP address.",
-            "proxy_reviewed": "2026-12-03",
+            "proxy_reviewed": "2026-12-05",
             "mobile": true,
             "adjacent_ips_accepted": false,
             "adjacent_ips_max": 1,
             "ipv6": "partial",
             "geo_restrictions": "none known",
-            "quality_notes": "Residential and mobile connections only. VPNs and datacenter IPs are not permitted."
+            "quality_notes": "Direct eligible mobile use differs from tethering. Honeygain prohibits mobile hotspots, VPNs and proxies used to change the app IP."
         },
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2024-11"
+            "last_update": "2025-12",
+            "platforms": [
+                "linux/arm/v7",
+                "linux/arm64",
+                "linux/amd64",
+                "linux/386"
+            ]
         },
         "earnings": {
             "model": "per-GB credits",
             "min_payout": "$20 Honeygain; $0.50 JumpTask ($1 first payout)",
             "payout_methods": [
-                "PayPal (Tipalti)",
-                "JumpTask credits (GIFQ gift cards or PayPal)"
+                "Honeygain mode: PayPal (Tipalti) or JumpTask credits",
+                "JumpTask mode: GIFQ cashout options"
             ],
-            "avg_monthly_residential_usd": "1-9",
+            "avg_monthly_residential_usd": "unknown",
             "avg_monthly_datacenter_usd": null
         },
         "confidence": "high",
@@ -102,9 +108,11 @@
             "https://support.honeygain.com/hc/en-us/articles/30688558061084-What-are-credits-JumpTask",
             "https://support.honeygain.com/hc/en-us/articles/30688479267868-How-to-run-Honeygain-on-Docker",
             "https://support.honeygain.com/hc/en-us/articles/30688346556956-How-many-devices-can-I-use-and-how-do-I-manage-them",
-            "https://support.honeygain.com/hc/en-us/articles/30688404694428-Error-Network-overused"
+            "https://support.honeygain.com/hc/en-us/articles/30688404694428-Error-Network-overused",
+            "https://support.honeygain.com/hc/en-us/articles/30688374419228-What-are-the-payout-methods",
+            "https://support.honeygain.com/hc/en-us/articles/30688524338332-How-can-I-ensure-that-my-account-will-not-be-suspended"
         ],
-        "last_verified": "2026-03-21"
+        "last_verified": "2026-12-05"
     },
     "referrals": [
         {

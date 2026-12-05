@@ -277,7 +277,7 @@ def _choose_connection(
 
 
 def _visible_catalog(
-    catalog: dict[str, Any], exit_type: str, app_filter: str
+    catalog: dict[str, Any], exit_type: str | None, app_filter: str
 ) -> dict[str, Any]:
     return {
         **catalog,
@@ -286,8 +286,11 @@ def _visible_catalog(
                 **catalog[category],
                 "entries": [
                     app
-                    for app in loader.get_category_entries(catalog, category)
-                    if proxy_deployment_decision(app, exit_type, app_filter).status
+                    for app in loader.get_category_entries(
+                        catalog, category, runnable_only=True
+                    )
+                    if exit_type is None
+                    or proxy_deployment_decision(app, exit_type, app_filter).status
                     != "blocked"
                 ],
             }
@@ -403,10 +406,8 @@ def main(
             proxy_settings["app_filter"] = app_filter
             proxy_settings["urls"] = proxy_urls
             proxy_settings["url"] = proxy_urls[-1]
-        visible_catalog = (
-            _visible_catalog(app_config, exit_type, app_filter)
-            if proxy_urls
-            else app_config
+        visible_catalog = _visible_catalog(
+            app_config, exit_type if proxy_urls else None, app_filter
         )
 
         if resume and completed:
@@ -483,10 +484,8 @@ def main(
                 proxy_settings["app_filter"] = app_filter
                 proxy_settings["urls"] = proxy_urls
                 proxy_settings["url"] = proxy_urls[-1]
-            visible_catalog = (
-                _visible_catalog(app_config, exit_type, app_filter)
-                if proxy_urls
-                else app_config
+            visible_catalog = _visible_catalog(
+                app_config, exit_type if proxy_urls else None, app_filter
             )
 
         _print_step(5, "Generating deployment files")
