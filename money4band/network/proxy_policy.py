@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Literal
 
 import yaml
 
+from money4band.core.catalog_store import CATEGORIES, read_entries_dir
 from money4band.core.loader import (
     get_active_app_categories,
     get_category_entries,
     retired_app_names,
 )
+from money4band.core.paths import install_dir
 
 
 class ProxyPolicyError(ValueError):
@@ -133,12 +136,32 @@ def require_proxy_app(plan: dict[str, ProxyDecision]) -> None:
         )
 
 
+def _shipped_catalog_root() -> Path:
+    bundle_dir = getattr(sys, "_MEIPASS", None)
+    return (Path(bundle_dir) if bundle_dir else install_dir()) / "config" / "catalog"
+
+
+def _saved_retired_app_names(catalog: dict[str, Any]) -> set[str]:
+    archived = read_entries_dir(_shipped_catalog_root(), "deprecated")
+    return retired_app_names(catalog) | {
+        entry["name"].lower()
+        for entry in archived
+        if isinstance(entry.get("name"), str)
+        and (entry.get("app_details") or {}).get("status") == "retired"
+    }
+
+
+def saved_service_retired(service: str, catalog: dict[str, Any]) -> bool:
+    """Check a container service even when its old Compose file is gone."""
+    return service in _saved_retired_app_names(catalog)
+
+
 def check_proxy_compose(
     path: str | Path, catalog: dict[str, Any], config: dict[str, Any]
 ) -> None:
     with Path(path).open(encoding="utf-8") as file:
         services = (yaml.safe_load(file) or {}).get("services", {})
-    retired = set(services) & retired_app_names(catalog)
+    retired = set(services) & _saved_retired_app_names(catalog)
     if retired:
         names = ", ".join(sorted(retired))
         raise ProxyPolicyError(
@@ -154,18 +177,34 @@ def check_proxy_compose(
         return
 
     route = proxy_settings.get("exit_ip_type", "mixed")
-    decisions = {
-        app["name"].lower(): proxy_deployment_decision(
-            app, route, proxy_settings.get("app_filter", "all")
-        )
+    app_filter = proxy_settings.get("app_filter", "all")
+    effective_entries = {
+        app["name"].lower(): app
         for category in get_active_app_categories(catalog)
         for app in get_category_entries(catalog, category)
+    }
+    shipped_root = _shipped_catalog_root()
+    shipped_entries = {
+        app["name"].lower(): app
+        for category in CATEGORIES
+        for app in read_entries_dir(shipped_root, category)
+        if isinstance(app.get("name"), str)
     }
     violations = {}
     for name, service in services.items():
         if name in {"proxy", "watchtower"}:
             continue
-        decision = decisions.get(name)
+        entry = effective_entries.get(name)
+        shipped = shipped_entries.get(name)
+        if shipped is not None:
+            shipped_policy = (shipped.get("app_details") or {}).get("ip_policy") or {}
+            # A hidden source or duplicate catalog entry cannot reopen a route
+            # that the shipped integration has explicitly disabled.
+            if entry is None or shipped_policy.get("proxy_supported") is False:
+                entry = shipped
+        decision = (
+            proxy_deployment_decision(entry, route, app_filter) if entry else None
+        )
         if decision and decision.status == "blocked":
             violations[name] = decision.reason
         elif "proxy" not in services or service.get("network_mode") != "service:proxy":

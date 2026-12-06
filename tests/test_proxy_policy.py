@@ -1,3 +1,4 @@
+import json
 from copy import deepcopy
 from unittest.mock import patch
 
@@ -298,4 +299,95 @@ def test_archived_provider_cannot_start_from_old_compose(tmp_path, proxy):
             path,
             catalog,
             {"proxies": {"enabled": proxy, "app_filter": "include_restricted"}},
+        )
+
+
+@pytest.mark.parametrize("replacement", [False, True])
+def test_saved_direct_pawns_cannot_restart_without_builtin_source(
+    tmp_path, replacement
+):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text("services:\n  iproyalpawns: {}\n")
+    catalog = {
+        "newcomers": {
+            "active": True,
+            "entries": [_entry("IPROYALPAWNS", {})] if replacement else [],
+        }
+    }
+    with pytest.raises(ProxyPolicyError, match="Retired apps: iproyalpawns"):
+        check_proxy_compose(path, catalog, {"proxies": {"enabled": False}})
+
+
+@pytest.mark.parametrize("active", [False, True])
+def test_saved_builtin_hard_proxy_block_survives_catalog_changes(tmp_path, active):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text(
+        "services:\n  proxy: {}\n  packetstream:\n    network_mode: service:proxy\n"
+    )
+    catalog = {
+        "newcomers": {
+            "active": active,
+            "entries": [_entry("PACKETSTREAM", {"proxy": True})],
+        }
+    }
+    with pytest.raises(ProxyPolicyError, match="packetstream.*disabled"):
+        check_proxy_compose(
+            path,
+            catalog,
+            {"proxies": {"enabled": True, "app_filter": "include_restricted"}},
+        )
+
+
+def test_saved_hidden_builtin_keeps_explicit_provider_override(tmp_path):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text(
+        "services:\n  proxy: {}\n  honeygain:\n    network_mode: service:proxy\n"
+        "  custom:\n    network_mode: service:proxy\n"
+        "  older:\n    network_mode: service:proxy\n"
+    )
+    catalog = {
+        "newcomers": {"active": True, "entries": [_entry("CUSTOM", {})]},
+    }
+    with pytest.raises(ProxyPolicyError, match="honeygain"):
+        check_proxy_compose(path, catalog, {"proxies": {"enabled": True}})
+    check_proxy_compose(
+        path,
+        catalog,
+        {"proxies": {"enabled": True, "app_filter": "include_restricted"}},
+    )
+
+
+def test_saved_child_bundle_uses_shipped_policy_when_source_is_disabled(tmp_path):
+    from money4band.core.catalog_store import default_envelope
+    from money4band.docker.start import check_saved_proxy_stacks
+
+    app_config = tmp_path / "m4b-config.json"
+    app_config.write_text(json.dumps({"catalog": default_envelope()}))
+    user_config = tmp_path / "user-config.json"
+    user_config.write_text(
+        json.dumps(
+            {
+                "catalog_overrides": {"sources": {"builtin": {"enabled": False}}},
+                "proxies": {"enabled": True, "instance_projects": ["legacy-project"]},
+            }
+        )
+    )
+    instance_dir = tmp_path / "m4b_proxy_instances" / "legacy-project"
+    instance_dir.mkdir(parents=True)
+    (instance_dir / "user-config.json").write_text(
+        json.dumps({"proxies": {"enabled": True, "app_filter": "include_restricted"}})
+    )
+    (instance_dir / "docker-compose.yaml").write_text(
+        "services:\n  proxy: {}\n  mystnode:\n    network_mode: service:proxy\n"
+    )
+
+    with pytest.raises(ProxyPolicyError, match="mystnode.*disabled"):
+        check_saved_proxy_stacks(
+            str(app_config), str(user_config), base_dir=str(tmp_path)
         )
