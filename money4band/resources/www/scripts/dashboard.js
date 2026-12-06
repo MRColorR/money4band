@@ -13,7 +13,7 @@
     update: "Install update",
   };
   const confirmationCopy = {
-    stop: "This stops the containers in this Money4Band installation.",
+    stop: "This stops and removes the containers in this Money4Band installation. Saved settings and named volumes are kept.",
     restart: "Containers in this Money4Band installation may be briefly unavailable.",
     remove: "This removes the containers in this Money4Band installation. Saved settings and named volumes are kept.",
     update: "Money4Band will install the available release. Reopen the dashboard after it finishes.",
@@ -337,7 +337,7 @@
 
   function showView(focus = true) {
     const fragment = window.location.hash.slice(1);
-    if (fragment === "main") return;
+    if (fragment === "main" && currentView) return;
     const next = views.includes(fragment) ? fragment : "overview";
     if (next === currentView) return;
     currentView = next;

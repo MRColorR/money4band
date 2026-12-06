@@ -98,3 +98,93 @@ def test_setup_filters_provider_rules_and_always_hides_unsupported_routes(app_fi
         any("Provider restriction" in warning for warning in preview["warnings"])
         == include
     )
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+def test_browser_can_read_and_repair_a_legacy_invalid_proxy(monkeypatch, enabled):
+    from types import SimpleNamespace
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from money4band.api import router_setup
+
+    catalog = {"supported": {"active": True, "entries": [_entry("GOOD", {})]}}
+    stored = {
+        "resource_limits": {"app_cpu_limit": "fixture"},
+        "proxies": {
+            "enabled": enabled,
+            "urls": ["socks5://127.0.0.1:8123", "invalid-private-proxy"],
+        },
+    }
+    app = FastAPI()
+    app.include_router(router_setup.router)
+    app.dependency_overrides[router_setup.get_paths] = lambda: SimpleNamespace(
+        m4b_config="project.json",
+        user_config="user.json",
+    )
+    monkeypatch.setattr(router_setup, "load_json_config", lambda *args: stored)
+    monkeypatch.setattr(
+        router_setup, "load_app_config_with_overlays", lambda *args, **kw: catalog
+    )
+    saved = []
+    monkeypatch.setattr(router_setup, "create_backup", lambda *args: None)
+    monkeypatch.setattr(
+        router_setup, "write_json", lambda config, *args, **kw: saved.append(config)
+    )
+    with TestClient(app) as client:
+        loaded = client.get("/api/setup")
+        assert loaded.status_code == 200
+        assert loaded.json()["connection"]["invalid_proxy_count"] == 1
+        assert loaded.json()["connection"]["proxy_count"] == 1
+        assert "invalid-private-proxy" not in loaded.text
+        direct = client.post("/api/setup/preview", json={"mode": "direct"})
+        assert direct.status_code == 200
+        active = client.post("/api/setup/preview", json={"mode": "proxy"})
+        assert active.status_code == 422
+        assert "invalid-private-proxy" not in active.text
+        if enabled:
+            partial_save = client.post(
+                "/api/setup/save", json={"device_name": "repair"}
+            )
+            assert partial_save.status_code == 422 and not saved
+            assert "invalid-private-proxy" not in partial_save.text
+        replacement = client.post(
+            "/api/setup/preview",
+            json={
+                "mode": "proxy",
+                "proxy_urls": ["socks5://127.0.0.1:8124"],
+            },
+        )
+        assert replacement.status_code == 200
+        assert replacement.json()["connection"]["invalid_proxy_count"] == 0
+        direct_save = client.post("/api/setup/save", json={"mode": "direct"})
+        assert direct_save.status_code == 200
+        assert saved[-1]["proxies"]["urls"] == stored["proxies"]["urls"]
+        assert "invalid-private-proxy" not in direct_save.text
+
+
+def test_setup_exposes_generated_uuid_and_manual_enrollment_without_values():
+    from money4band.apps.setup_plan import require_setup_credentials
+
+    app = _entry("NEW", {})
+    app["dashboard"] = "https://provider.example.invalid/dashboard"
+    app["flags"] = {
+        "apikey": {},
+        "uuid": {"length": 64, "claimURLBase": "Use your UUID"},
+        "manual": {"instructions": "Claim your node in the provider dashboard."},
+    }
+    catalog = {"supported": {"active": True, "entries": [app]}}
+    edit = SetupEdit(
+        apps={"new": {"enabled": True, "credentials": {"apikey": "synthetic-private"}}}
+    )
+    config, preview = setup_plan({}, catalog, edit)
+    row = preview["apps"][0]
+    fields = {field["key"]: field for field in row["fields"]}
+    assert fields["apikey"]["required"]
+    assert fields["uuid"]["generated"] and not fields["uuid"]["required"]
+    assert row["provider_url"] == app["dashboard"]
+    assert row["manual_instructions"][0] == app["flags"]["manual"]["instructions"]
+    assert "synthetic-private" not in repr(preview)
+    assert config["apps"]["new"]["uuid"] not in repr(preview)
+    require_setup_credentials(edit, preview)

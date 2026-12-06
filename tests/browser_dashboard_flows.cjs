@@ -1,0 +1,164 @@
+// Optional headless browser checks. Run with Node and Playwright installed.
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const { chromium } = require("playwright");
+
+const origin = "http://127.0.0.1:38187";
+const root = path.join(__dirname, "..", "money4band", "resources", "www");
+const fixtureApp = {
+  name: "testapp",
+  display_name: "Test provider",
+  visible: true,
+  enabled: false,
+  fields: [{ key: "uuid", label: "UUID", configured: false, required: true, generated: true }],
+  manual_instructions: ["Claim your new device in the provider account."],
+  provider_url: "https://provider.example.invalid/account",
+};
+const registry = {
+  "/api/status": {
+    docker_available: true,
+    containers: [{ name: "test-container", state: "running" }],
+  },
+  "/api/config/user": { settings: { setup_completed: true } },
+  "/api/setup": {
+    connection: { mode: "direct", proxy_count: 0, invalid_proxy_count: 1 },
+    apps: [fixtureApp],
+  },
+  "/api/import/formats": { formats: ["cashfactory", "internetincome"] },
+};
+
+async function servedPage(browser, respond = () => undefined) {
+  const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
+  page.setDefaultTimeout(5000);
+  await page.route(origin + "/**", async (route) => {
+    const url = new URL(route.request().url()).pathname;
+    const custom = await respond(url, route.request());
+    if (custom !== undefined) return route.fulfill({ json: custom });
+    if (url in registry) return route.fulfill({ json: registry[url] });
+    if (url === "/api/setup/preview") {
+      const current = route.request().postDataJSON().apps.testapp;
+      return route.fulfill({ json: { ...registry["/api/setup"], apps: [{ ...fixtureApp, enabled: current?.enabled || false }] } });
+    }
+    if (url === "/" || url === "/dashboard.css" || url.startsWith("/scripts/")) {
+      const file = url === "/" ? "index.html" : url.slice(1);
+      const contentType = url === "/" ? "text/html" : url.endsWith(".css") ? "text/css" : "application/javascript";
+      return route.fulfill({ body: await fs.readFile(path.join(root, file)), contentType });
+    }
+    return route.fulfill({ status: 404 });
+  });
+  return page;
+}
+
+async function startFromSkipFragment(browser) {
+  const page = await servedPage(browser);
+  try {
+    await page.goto(origin + "/#main");
+    await page.getByText("test-container", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "Stop", exact: true }).click();
+    await page.getByRole("dialog", { name: "Stop stack" })
+      .getByText(/stops and removes the containers/).waitFor();
+    await page.getByText("Saved settings and named volumes are kept.", { exact: false }).waitFor();
+  } finally {
+    await page.close();
+  }
+}
+
+async function setupProviderWithGeneratedId(browser) {
+  const page = await servedPage(browser);
+  try {
+    await page.goto(origin + "/#setup");
+    const chooseApps = page.getByRole("button", { name: "Choose apps" });
+    await chooseApps.waitFor();
+    await page.getByLabel("Through proxies").check();
+    await page.getByText(/Enter a complete replacement list/).waitFor();
+    await page.getByLabel("Direct", { exact: true }).check();
+    await chooseApps.click();
+    await page.getByLabel("Test provider", { exact: true }).check();
+    const uuid = page.getByRole("group", { name: "Test provider credentials" }).getByLabel("UUID");
+    assert.equal(await uuid.evaluate((input) => input.required), false);
+    await page.getByText("Leave blank to generate an ID.", { exact: true }).waitFor();
+    await page.getByText(fixtureApp.manual_instructions[0], { exact: true }).waitFor();
+    assert.equal(await page.getByRole("link", { name: "Provider account" }).getAttribute("href"), fixtureApp.provider_url);
+    await page.getByRole("button", { name: "Review setup" }).click();
+    await page.getByRole("heading", { name: "Review setup" }).waitFor();
+    await page.locator("#setup-review").getByText(fixtureApp.manual_instructions[0], { exact: true }).waitFor();
+  } finally {
+    await page.close();
+  }
+}
+
+async function staleImportPreviewIsDiscarded(browser) {
+  let delayFirstPreview;
+  let releaseSave;
+  let saved;
+  const held = new Promise((resolve) => { delayFirstPreview = resolve; });
+  const saving = new Promise((resolve) => { releaseSave = resolve; });
+  const page = await servedPage(browser, async (url, request) => {
+    if (url === "/api/import/preview") {
+      if (request.postDataJSON().source === "cashfactory") await held;
+      return { changes: ["Dummy settings"], skipped: [] };
+    }
+    if (url === "/api/import/save") {
+      saved = request.postDataJSON();
+      await saving;
+      return { changes: ["Dummy settings"] };
+    }
+  });
+  try {
+    await page.goto(origin + "/#setup");
+    const source = page.getByLabel("Source format");
+    const file = page.getByLabel("Configuration file");
+    const preview = page.getByRole("button", { name: "Preview import" });
+    const save = page.getByRole("button", { name: "Save imported settings" });
+    await source.selectOption("cashfactory");
+    await file.setInputFiles({ name: "first.env", mimeType: "text/plain", buffer: Buffer.from("FIRST_FIXTURE=1") });
+    const waiting = page.waitForRequest((request) => request.url().endsWith("/api/import/preview"));
+    await preview.click();
+    await waiting;
+    await source.selectOption("internetincome");
+    await file.setInputFiles({ name: "second.conf", mimeType: "text/plain", buffer: Buffer.from("SECOND_FIXTURE=1") });
+    delayFirstPreview();
+    await page.waitForFunction(() => !document.querySelector("#preview-import").disabled);
+    assert.equal(await save.isVisible(), false, "The first result must not arm Save");
+    assert.equal(saved, undefined);
+    await preview.click();
+    await page.getByText("second.conf · InternetIncome", { exact: true }).waitFor();
+    const waitingForSave = page.waitForRequest((request) => request.url().endsWith("/api/import/save"));
+    await save.click();
+    await waitingForSave;
+    assert.equal(await source.isDisabled(), true);
+    assert.equal(await file.isDisabled(), true);
+    assert.equal(await page.getByRole("button", { name: "Cancel", exact: true }).isDisabled(), true);
+    releaseSave();
+    await page.getByText("Imported settings saved.", { exact: false }).waitFor();
+    assert.deepEqual(saved, { source: "internetincome", content: "SECOND_FIXTURE=1" });
+  } finally {
+    delayFirstPreview();
+    releaseSave();
+    await page.close();
+  }
+}
+
+async function run() {
+  const browser = await chromium.launch({ executablePath: process.env.M4B_BROWSER_EXECUTABLE, headless: true });
+  const tests = [startFromSkipFragment, setupProviderWithGeneratedId, staleImportPreviewIsDiscarded];
+  try {
+    for (const test of tests) {
+      try {
+        await test(browser);
+        console.log("PASS", test.name);
+      } catch (error) {
+        console.error("FAIL", test.name, error);
+        process.exitCode = 1;
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+}
+
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

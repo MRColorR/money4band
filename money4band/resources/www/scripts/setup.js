@@ -16,6 +16,7 @@
   let loading = false;
   let importLoaded = false;
   let activePreview;
+  let importRevision = 0;
   let baseSetup;
   let pendingSetup = false;
   let pendingImport = false;
@@ -114,9 +115,9 @@
     return payload;
   }
 
-  function appFields(app, checked, settings) {
+  function appFields(app, settings) {
     const fields = element("div", "", "form-grid");
-    if (!checked || !app.fields?.length) {
+    if (!app.fields?.length) {
       fields.hidden = true;
       return fields;
     }
@@ -133,7 +134,7 @@
       input.spellcheck = false;
       input.value = settings.credentials?.[field.key] || "";
       input.placeholder = configured ? "Saved value" : "";
-      input.required = checked && field.required === true && !configured;
+      input.required = field.required === true && !field.generated && !configured;
       input.addEventListener("input", () => {
         settings.credentials ||= {};
         if (input.value) settings.credentials[field.key] = input.value;
@@ -142,15 +143,44 @@
       });
       label.append(input);
       wrapper.append(label);
-      if (configured) {
-        const hint = element("small", "Leave blank to keep the saved value.");
-        hint.id = "saved-" + (app.name + "-" + field.key).replace(/[^a-z0-9_-]/gi, "-");
+      if (configured || field.generated) {
+        const hint = element("small", configured ? "Leave blank to keep the saved value." : "Leave blank to generate an ID.");
+        hint.id = "credential-hint-" + (app.name + "-" + field.key).replace(/[^a-z0-9_-]/gi, "-");
         input.setAttribute("aria-describedby", hint.id);
         wrapper.append(hint);
       }
       fields.append(wrapper);
     }
     return fields;
+  }
+
+  function externalLink(value, label) {
+    if (typeof value !== "string") return;
+    try {
+      const url = new URL(value);
+      if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return;
+      const link = element("a", label);
+      link.href = url.href;
+      link.rel = "noopener noreferrer";
+      link.target = "_blank";
+      return link;
+    } catch {
+      return;
+    }
+  }
+
+  function enrollmentDetails(parent, app, heading) {
+    const instructions = Array.isArray(app.manual_instructions)
+      ? app.manual_instructions.filter((line) => typeof line === "string" && line.trim())
+      : [];
+    infoList(parent, heading, instructions);
+    const link = externalLink(app.provider_url, "Provider account");
+    if (link) {
+      link.setAttribute("aria-label", "Provider account for " + (app.display_name || app.name));
+      const row = element("p");
+      row.append(link);
+      parent.append(row);
+    }
   }
 
   function appChoice(app) {
@@ -167,20 +197,22 @@
       const prefix = eligibility.status === "unverified" ? "Unverified: " : "";
       item.append(element("p", prefix + eligibility.reason));
     }
-    if (/^https?:\/\//i.test(eligibility.source || "")) {
-      const source = element("a", "Provider rules");
-      source.href = eligibility.source;
-      source.rel = "noopener noreferrer";
-      source.target = "_blank";
-      item.append(source);
+    const source = externalLink(eligibility.source, "Provider rules");
+    if (source) item.append(source);
+    const details = element("div", "", "form-grid");
+    function renderDetails() {
+      details.hidden = !input.checked || eligibility.status === "blocked";
+      details.replaceChildren();
+      if (details.hidden) return;
+      enrollmentDetails(details, app, "Provider setup");
+      details.append(appFields(app, settings));
     }
-    const fields = appFields(app, input.checked && eligibility.status !== "blocked", settings);
-    item.append(fields);
+    renderDetails();
+    item.append(details);
     input.addEventListener("change", () => {
       settings.enabled = input.checked;
       draft.set(app.name, settings);
-      const next = appFields(app, input.checked && eligibility.status !== "blocked", settings);
-      item.lastElementChild.replaceWith(next);
+      renderDetails();
     });
     return item;
   }
@@ -222,6 +254,9 @@
     else output.append(element("p", "No earning apps will be enabled for this route."));
     infoList(output, "Excluded from the proxy stack", preview.excluded);
     infoList(output, "Warnings", preview.warnings);
+    for (const app of selected) {
+      if (app.manual_instructions?.length) enrollmentDetails(output, app, (app.display_name || app.name) + " enrollment");
+    }
     output.append(element("p", "Saving does not start the stack. Use Overview when you are ready."));
   }
 
@@ -234,12 +269,16 @@
       baseSetup = await getJson("/api/setup");
       const connection = baseSetup.connection || {};
       const count = connection.proxy_count || 0;
+      const invalid = connection.invalid_proxy_count || 0;
       const isProxy = connection.mode === "proxy";
       get('input[name="connection"][value="' + (isProxy ? "proxy" : "direct") + '"]').checked = true;
       get("#setup-device").value = baseSetup.device_name || "";
       get("#setup-exit-type").value = connection.exit_ip_type || "mixed";
       get("#setup-filter").value = connection.filter || "all";
-      display("#saved-proxy-count", count ? count + " saved. Leave the address fields blank to keep the saved list. Enter a replacement list to change it." : "");
+      const proxyHelp = invalid
+        ? invalid + (invalid === 1 ? " saved proxy address is invalid." : " saved proxy addresses are invalid.") + " Enter a complete replacement list or choose Direct."
+        : count ? count + " saved. Leave the address fields blank to keep the saved list. Enter a replacement list to change it." : "";
+      display("#saved-proxy-count", proxyHelp);
       get("#setup-proxy-list").replaceChildren();
       addProxyInput("", false);
       toggleProxySection();
@@ -318,9 +357,16 @@
   }
 
   function resetImport(clearFile = false) {
+    importRevision += 1;
     activePreview = undefined;
     get("#import-review").hidden = true;
+    get("#import-results").replaceChildren();
     if (clearFile) get("#import-file").value = "";
+  }
+
+  function changeImport() {
+    resetImport();
+    display("#import-status", "Preview the selected file before saving.");
   }
 
   async function previewImport(event) {
@@ -328,6 +374,10 @@
     if (pendingImport) return;
     resetImport();
     const file = get("#import-file").files[0];
+    const format = get("#import-format");
+    const source = format.value;
+    const sourceLabel = format.selectedOptions[0]?.textContent || source;
+    const revision = importRevision;
     if (!file || file.size > maxImportCharacters * 4) {
       display("#import-status", "Choose a smaller configuration file.", true);
       return;
@@ -338,24 +388,26 @@
     display("#import-status", "Reading your file…");
     try {
       const content = await file.text();
+      if (revision !== importRevision) return;
       if (content.length > maxImportCharacters) {
         display("#import-status", "Choose a smaller configuration file.", true);
         return;
       }
-      const request = { source: get("#import-format").value, content };
+      const request = { source, content };
       const result = await getJson("/api/import/preview", request);
-      activePreview = request;
+      if (revision !== importRevision) return;
+      activePreview = { request, file };
       const output = get("#import-results");
-      output.replaceChildren();
       infoList(output, "Changes to review", result.changes);
       infoList(output, "Skipped settings", result.skipped);
       infoList(output, "Warnings", result.warnings);
       if (!output.childElementCount) output.append(element("p", "No settings could be matched."));
+      output.prepend(element("p", file.name + " · " + sourceLabel));
       get("#save-import").disabled = result.can_save === false;
       get("#import-review").hidden = false;
       display("#import-status", "Preview ready. Review the settings before saving.");
     } catch (error) {
-      display("#import-status", error.message, true);
+      if (revision === importRevision) display("#import-status", error.message, true);
     } finally {
       pendingImport = false;
       button.disabled = false;
@@ -364,12 +416,19 @@
 
   async function saveImport() {
     if (!activePreview || pendingImport) return;
-    const button = get("#save-import");
+    const { request, file } = activePreview;
+    const formatField = get("#import-format");
+    const fileField = get("#import-file");
+    if (file !== fileField.files[0] || request.source !== formatField.value) {
+      changeImport();
+      return;
+    }
+    const controls = [formatField, fileField, get("#preview-import"), get("#cancel-import"), get("#save-import")];
     pendingImport = true;
-    button.disabled = true;
+    for (const control of controls) control.disabled = true;
     display("#import-status", "Saving imported settings…");
     try {
-      await getJson("/api/import/save", activePreview);
+      await getJson("/api/import/save", request);
       resetImport(true);
       draft.clear();
       await loadSetup(true);
@@ -378,7 +437,7 @@
       display("#import-status", error.message, true);
     } finally {
       pendingImport = false;
-      button.disabled = false;
+      for (const control of controls) control.disabled = false;
     }
   }
 
@@ -398,8 +457,8 @@
   get("#retry-setup").addEventListener("click", () => loadSetup(true));
   get("#setup-form").addEventListener("submit", submitSetup);
   get("#import-form").addEventListener("submit", previewImport);
-  get("#import-format").addEventListener("change", () => resetImport());
-  get("#import-file").addEventListener("change", () => resetImport());
+  get("#import-format").addEventListener("change", changeImport);
+  get("#import-file").addEventListener("change", changeImport);
   get("#cancel-import").addEventListener("click", () => {
     resetImport(true);
     display("#import-status", "Import cancelled.");

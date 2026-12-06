@@ -75,9 +75,15 @@ def setup_plan(
             proxies["url"] = urls[-1]
     else:
         urls = proxies.get("urls") or ([proxies["url"]] if proxies.get("url") else [])
-    for index, url in enumerate(urls, 1):
-        if not validate_proxy_url(url)[0]:
-            raise ValueError(f"Invalid proxy URL at position {index}.")
+        if not isinstance(urls, list):
+            urls = [None]
+    invalid_positions = [
+        index
+        for index, url in enumerate(urls, 1)
+        if not isinstance(url, str) or not validate_proxy_url(url)[0]
+    ]
+    if invalid_positions and (edit.proxy_urls is not None or edit.mode == "proxy"):
+        raise ValueError(f"Invalid proxy URL at position {invalid_positions[0]}.")
     if enabled and not urls and edit.mode is not None:
         raise ValueError("Provide at least one proxy URL.")
     device_info = config.setdefault("device_info", {})
@@ -104,9 +110,15 @@ def setup_plan(
     apps: list[dict[str, Any]] = []
     excluded: list[dict[str, Any]] = []
     warnings: list[str] = []
+    if invalid_positions:
+        warnings.append(
+            "Some saved proxy addresses are invalid. Replace the list or choose Direct."
+        )
     for name, app in entries.items():
         current = config["apps"].setdefault(name, {})
         flags = app.get("flags", {})
+        uuid = flags.get("uuid", {})
+        generates_uuid = isinstance(uuid.get("length"), int)
         template = app.get("user_config_template", {})
         fields = (flags.keys() | template.keys()) & _SECRET_FIELDS
         patch = edit.apps.get(name)
@@ -129,8 +141,7 @@ def setup_plan(
             if patch.enabled is not None:
                 current["enabled"] = patch.enabled
                 if patch.enabled:
-                    uuid = flags.get("uuid", {})
-                    if isinstance(uuid.get("length"), int) and not _credential_set(
+                    if generates_uuid and not _credential_set(
                         current.get("uuid"), template.get("uuid")
                     ):
                         current["uuid"] = uuid.get("prefix", "") + generate_uuid(
@@ -153,6 +164,20 @@ def setup_plan(
                 excluded.append({"name": name, "reason": decision.reason})
             elif decision.status in {"unverified", "restricted"}:
                 warnings.append(f"{name}: {decision.reason}")
+        manual_instructions = [
+            instruction
+            for instruction in (
+                flags.get("manual", {}).get("instructions"),
+                flags.get("machine_id", {}).get("claimURLBase"),
+            )
+            if isinstance(instruction, str) and instruction.strip()
+        ]
+        if uuid.get("claimURLBase"):
+            manual_instructions.append(
+                f"After starting the stack, use the device ID in claim_instructions_{name}.txt "
+                "in the generated stack folder to claim the node in your provider account."
+            )
+        dashboard = app.get("dashboard")
         apps.append(
             {
                 "name": name,
@@ -170,10 +195,16 @@ def setup_plan(
                             current.get(key), template.get(key)
                         ),
                         "sensitive": True,
-                        "required": key in flags,
+                        "generated": key == "uuid" and generates_uuid,
+                        "required": key in flags
+                        and (key != "uuid" or not generates_uuid),
                     }
                     for key in sorted(fields)
                 ],
+                "manual_instructions": manual_instructions,
+                "provider_url": dashboard
+                if isinstance(dashboard, str) and dashboard.startswith("https://")
+                else None,
                 "eligibility": {
                     "status": decision.status if enabled else "direct",
                     "reason": decision.reason if enabled else "",
@@ -187,7 +218,8 @@ def setup_plan(
         "connection": {
             "mode": "proxy" if enabled else "direct",
             "exit_ip_type": exit_type,
-            "proxy_count": len(urls),
+            "proxy_count": len(urls) - len(invalid_positions),
+            "invalid_proxy_count": len(invalid_positions),
             "filter": app_filter,
         },
         "apps": apps,
@@ -197,11 +229,13 @@ def setup_plan(
 
 
 def require_setup_credentials(edit: SetupEdit, preview: dict[str, Any]) -> None:
-    if (
-        preview["connection"]["mode"] == "proxy"
-        and not preview["connection"]["proxy_count"]
-    ):
-        raise ValueError("Provide at least one proxy URL.")
+    if preview["connection"]["mode"] == "proxy":
+        if preview["connection"]["invalid_proxy_count"]:
+            raise ValueError(
+                "Some saved proxy addresses are invalid. Replace the list or choose Direct."
+            )
+        if not preview["connection"]["proxy_count"]:
+            raise ValueError("Provide at least one proxy URL.")
     excluded = {item["name"] for item in preview["excluded"]}
     missing = []
     for app in preview["apps"]:
