@@ -170,10 +170,38 @@ async function updateCanBeRetriedAfterBusyResponse(browser) {
   }
 }
 
+async function pinnedReferralKeepsMatchingCredit(browser) {
+  const pinned = "https://provider.example.invalid/old-referral";
+  const listed = "https://provider.example.invalid/new-referral";
+  const referral = { url: listed, code: "LISTED", contributor: "Listed contributor" };
+  const page = await servedPage(browser, (url) => {
+    if (url === "/api/config/app") return { supported: { active: true, entries: [
+      { name: "Old pin" }, { name: "Current pin" },
+    ] } };
+    if (url === "/api/apps") return [
+      { category: "supported", name: "Old pin", picked_referral_url: pinned, referrals: [referral] },
+      { category: "supported", name: "Current pin", picked_referral_url: listed, referrals: [referral] },
+    ];
+  });
+  try {
+    await page.goto(origin + "/#app-directory");
+    const old = page.locator("article").filter({ has: page.getByRole("heading", { name: "Old pin" }) });
+    const current = page.locator("article").filter({ has: page.getByRole("heading", { name: "Current pin" }) });
+    await old.waitFor();
+    assert.equal(await old.getByRole("link", { name: "Referral sign-up" }).getAttribute("href"), pinned);
+    assert.equal(await old.getByText(/LISTED|Listed contributor/).count(), 0);
+    assert.equal(await current.getByRole("link", { name: "Referral sign-up" }).getAttribute("href"), listed);
+    assert.equal(await current.getByText("Referral code · LISTED", { exact: true }).count(), 1);
+    assert.equal(await current.getByText("Referral contributed by Listed contributor", { exact: true }).count(), 1);
+  } finally {
+    await page.close();
+  }
+}
+
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.M4B_BROWSER_EXECUTABLE, headless: true });
   const tests = [startFromSkipFragment, setupProviderWithGeneratedId, staleImportPreviewIsDiscarded,
-    updateCanBeRetriedAfterBusyResponse];
+    updateCanBeRetriedAfterBusyResponse, pinnedReferralKeepsMatchingCredit];
   try {
     for (const test of tests) {
       try {

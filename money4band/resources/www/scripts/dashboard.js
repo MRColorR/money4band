@@ -253,8 +253,11 @@
     const records = Array.isArray(summary?.referrals) ? summary.referrals
       : Array.isArray(app.referrals) ? app.referrals : [];
     const selectedUrl = summary?.picked_referral_url || app.picked_referral_url;
-    const selected = records.find((item) => item?.url === selectedUrl) || records.find((item) => webUrl(item?.url));
-    const url = webUrl(selectedUrl) || webUrl(selected?.url);
+    const pinned = webUrl(selectedUrl);
+    const selected = pinned
+      ? records.find((item) => item?.url === selectedUrl)
+      : records.find((item) => webUrl(item?.url));
+    const url = pinned || webUrl(selected?.url);
     const code = typeof selected?.code === "string" ? selected.code.trim() : "";
     const urlCode = url?.searchParams.get("code");
     return { url, code: code || (urlCode?.length <= 10 ? urlCode : ""), contributor: selected?.contributor };
