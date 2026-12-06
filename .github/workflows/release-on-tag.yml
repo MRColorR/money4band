@@ -47,7 +47,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
-      - uses: astral-sh/setup-uv@v10.3.3
+      - uses: astral-sh/setup-uv@v10.4.0
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
@@ -109,15 +109,12 @@ jobs:
 
       - name: Install uv
         if: matrix.docker_platform == ''
-        uses: astral-sh/setup-uv@v10.3.3
+        uses: astral-sh/setup-uv@v10.4.0
 
       # ---- Native builds (runner arch matches target arch) ----
       - name: Install dependencies
         if: matrix.docker_platform == ''
-        shell: bash
-        run: |
-          uv sync --frozen
-          uv pip install pyinstaller
+        run: uv sync --frozen
 
       - name: Update app tables
         if: matrix.docker_platform == ''
@@ -144,7 +141,7 @@ jobs:
         run: |
           if [[ "$RUNNER_OS" == "Windows" ]]; then SEP=";"; else SEP=":"; fi
           read -r -a pyinstaller_args <<< "$PYINSTALLER_ARGS"
-          uv run pyinstaller "${pyinstaller_args[@]}" \
+          uv run --frozen pyinstaller "${pyinstaller_args[@]}" \
             --add-data "config${SEP}config" \
             --add-data "money4band${SEP}money4band" \
             --add-data "template${SEP}template"

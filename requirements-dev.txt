@@ -4,7 +4,7 @@ altgraph==0.17.5
     # via
     #   macholib
     #   pyinstaller
-annotated-doc==0.0.5
+annotated-doc==0.0.6
     # via fastapi
 annotated-types==0.7.0
     # via pydantic
@@ -32,7 +32,6 @@ colorama==0.4.6
     #   click
     #   money4band
     #   pytest
-    #   uvicorn
 coverage==7.16.2
     # via pytest-cov
 cryptography==46.0.6
@@ -88,7 +87,7 @@ pydantic-core==2.41.5
 pygments==2.21.0
     # via pytest
 pyinstaller==6.22.3
-pyinstaller-hooks-contrib==2026.9
+pyinstaller-hooks-contrib==2026.10
     # via pyinstaller
 pytest==9.0.2
     # via
@@ -108,7 +107,7 @@ pyyaml==6.0.3
     # via
     #   money4band
     #   uvicorn
-requests==2.33.1
+requests==2.34.2
     # via docker
 ruff==0.17.5
 setuptools==82.0.1
@@ -140,11 +139,11 @@ urllib3==2.6.3
     # via
     #   docker
     #   requests
-uvicorn==0.43.0
+uvicorn==0.54.0
     # via money4band
 uvloop==0.22.1 ; platform_python_implementation != 'PyPy' and sys_platform != 'cygwin' and sys_platform != 'win32'
     # via uvicorn
-watchfiles==1.1.1
+watchfiles==1.3.0
     # via uvicorn
 websockets==16.0
     # via uvicorn

@@ -28,7 +28,7 @@ WORKDIR /app
 COPY . .
 
 # Install Python dependencies + PyInstaller via uv
-RUN uv sync --frozen && uv pip install pyinstaller
+RUN uv sync --frozen
 
 # Update app tables before bundling.
 RUN uv run --locked python scripts/update_tables.py
@@ -43,7 +43,7 @@ RUN rm -f config/user-config.json config/.dashboard.pid config/.dashboard.owner
 # so that failures are caught during `docker build` instead of silently at runtime.
 # Single-file build: asset naming and self-update logic
 # (money4band/updater.py) rely on one binary per platform.
-RUN uv run pyinstaller --onefile \
+RUN uv run --frozen pyinstaller --onefile \
     --name Money4Band \
     main.py \
     --hidden-import colorama \
