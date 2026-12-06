@@ -46,7 +46,7 @@
     if (!response.ok) {
       const error = new Error("Money4Band could not complete this request.");
       error.status = response.status;
-      if (path.startsWith("/api/stack/") && response.status === 409) {
+      if (response.status === 409 && (path.startsWith("/api/stack/") || path === "/api/update/apply")) {
         const payload = await response.json().catch(() => ({}));
         if (typeof payload.detail === "string") error.message = payload.detail;
       }
@@ -222,9 +222,10 @@
       button.hidden = true;
       latestVersion = undefined;
     } catch (error) {
-      message("#update-status", error.status === 403
-        ? "Open the dashboard on the Money4Band host to install updates."
-        : "The update failed. Check the Money4Band logs.", true);
+      let detail = "The update failed. Check the Money4Band logs.";
+      if (error.status === 409) detail = error.message;
+      if (error.status === 403) detail = "Open the dashboard on the Money4Band host to install updates.";
+      message("#update-status", detail, true);
     } finally {
       button.disabled = false;
     }

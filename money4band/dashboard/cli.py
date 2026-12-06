@@ -10,6 +10,7 @@ import logging
 import os
 import signal as sig
 import time
+from functools import partial
 
 from colorama import Fore, Style
 
@@ -29,6 +30,8 @@ def handle_dashboard_action(
     host: str = "127.0.0.1",
     port: int = 8088,
     background: bool = False,
+    user_file: str = "user-config.json",
+    m4b_file: str = "m4b-config.json",
 ) -> None:
     """Dispatch a ``m4b dashboard <action>`` CLI invocation.
 
@@ -56,7 +59,7 @@ def handle_dashboard_action(
         # spawn_dashboard_background on frozen builds.
         from money4band.api.server import configure, start_server
 
-        configure(config_dir, base_dir=base_dir)
+        configure(config_dir, base_dir=base_dir, user_file=user_file, m4b_file=m4b_file)
         start_server(host=host, port=port)
         return
 
@@ -64,13 +67,17 @@ def handle_dashboard_action(
         from money4band.dashboard.setup import set_dashboard_state
 
         enabled = action == "enable"
-        set_dashboard_state(config_dir, enabled=enabled)
+        set_dashboard_state(config_dir, enabled=enabled, user_file=user_file)
         just_fix_windows_console()
         state = f"{Fore.GREEN}enabled" if enabled else f"{Fore.YELLOW}disabled"
         print(f"Dashboard + API auto-start {state}.{Style.RESET_ALL}")
         return
 
     kwargs: dict = {"config_dir": config_dir, "base_dir": base_dir}
+    if user_file != "user-config.json":
+        kwargs["user_file"] = user_file
+    if m4b_file != "m4b-config.json":
+        kwargs["m4b_file"] = m4b_file
     if action == "start":
         kwargs.update(host=host, preferred_port=port, background=background)
     elif action == "stop":
@@ -105,6 +112,8 @@ def run_dashboard_command(
     restart: bool = False,
     status_check: bool = False,
     regenerate_key: bool = False,
+    user_file: str = "user-config.json",
+    m4b_file: str = "m4b-config.json",
 ) -> None:
     """Execute the ``m4b dashboard`` subcommand.
 
@@ -120,7 +129,7 @@ def run_dashboard_command(
         set_dashboard_state,
     )
 
-    configure(config_dir, base_dir=base_dir)
+    configure(config_dir, base_dir=base_dir, user_file=user_file, m4b_file=m4b_file)
 
     # --stop: kill a running background dashboard.
     if stop:
@@ -132,7 +141,12 @@ def run_dashboard_command(
         _handle_stop(config_dir, read_dashboard_pid, remove_dashboard_pid)
         time.sleep(0.5)
         _start_background(
-            config_dir, base_dir, host=host, port=find_dashboard_port(preferred_port)
+            config_dir,
+            base_dir,
+            host=host,
+            port=find_dashboard_port(preferred_port),
+            user_file=user_file,
+            m4b_file=m4b_file,
         )
         return
 
@@ -143,12 +157,16 @@ def run_dashboard_command(
 
     # --show-key: print the API key and exit.
     if show_key:
-        _handle_show_key(config_dir, ensure_api_key_on_disk)
+        _handle_show_key(
+            config_dir, partial(ensure_api_key_on_disk, user_file=user_file)
+        )
         return
 
     # --regenerate-key: force a new API key and exit.
     if regenerate_key:
-        _handle_regenerate_key(config_dir, regenerate_api_key_on_disk)
+        _handle_regenerate_key(
+            config_dir, partial(regenerate_api_key_on_disk, user_file=user_file)
+        )
         return
 
     # If a background dashboard is already running, print its info and exit
@@ -180,7 +198,7 @@ def run_dashboard_command(
     display_host = "localhost" if not exposed or wildcard else host
 
     # Ensure key exists and display on startup so user has it.
-    api_key = ensure_api_key_on_disk(config_dir)
+    api_key = ensure_api_key_on_disk(config_dir, user_file=user_file)
 
     # When exposed and no key exists, auto-generate one.
     if exposed and not api_key:
@@ -188,7 +206,7 @@ def run_dashboard_command(
             f"{Fore.YELLOW}No API key found - generating one automatically."
             f"{Style.RESET_ALL}"
         )
-        api_key = regenerate_api_key_on_disk(config_dir)
+        api_key = regenerate_api_key_on_disk(config_dir, user_file=user_file)
 
     if exposed:
         print(
@@ -214,7 +232,7 @@ def run_dashboard_command(
         )
 
     # Persist enabled state + resolved port so system info stays accurate.
-    set_dashboard_state(config_dir, enabled=True, port=port)
+    set_dashboard_state(config_dir, enabled=True, port=port, user_file=user_file)
 
     if background:
         _start_background(
@@ -222,6 +240,8 @@ def run_dashboard_command(
             base_dir,
             host=host,
             port=port,
+            user_file=user_file,
+            m4b_file=m4b_file,
         )
         return
 
@@ -274,6 +294,8 @@ def _start_background(
     *,
     host: str,
     port: int,
+    user_file: str = "user-config.json",
+    m4b_file: str = "m4b-config.json",
 ) -> None:
     """Spawn the dashboard in a detached subprocess."""
     from money4band.dashboard.setup import (
@@ -289,7 +311,14 @@ def _start_background(
         )
         return
 
-    pid = spawn_dashboard_background(config_dir, base_dir, host=host, port=port)
+    pid = spawn_dashboard_background(
+        config_dir,
+        base_dir,
+        host=host,
+        port=port,
+        user_file=user_file,
+        m4b_file=m4b_file,
+    )
 
     # Poll the port briefly to confirm uvicorn actually started.
     from money4band.network.networker import is_port_in_use

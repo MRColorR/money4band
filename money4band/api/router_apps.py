@@ -128,7 +128,7 @@ def toggle_category(
     """Toggle the active flag on a category."""
     from money4band.core.catalog_store import set_category_active
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         app_config = load_app_config()
         categories = get_app_categories(app_config)
         if name not in categories:

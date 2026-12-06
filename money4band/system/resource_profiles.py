@@ -9,6 +9,7 @@ from colorama import Fore, Style, just_fix_windows_console
 
 from money4band.core.dumper import write_json
 from money4band.core.loader import load_json_config
+from money4band.core.mutation import InstallationBusyError, installation_mutation
 from money4band.system import detector
 from money4band.ui.cls import cls
 
@@ -78,13 +79,14 @@ def main(
                 if selected == active:
                     print(f"{Fore.YELLOW}Already on '{selected}'.{Style.RESET_ALL}")
                 else:
-                    user_config = _switch_profile(
-                        selected,
-                        m4b_config,
-                        m4b_config_path,
-                        app_config_path,
-                        user_config_path,
-                    )
+                    with installation_mutation(user_config_path):
+                        user_config = _switch_profile(
+                            selected,
+                            m4b_config,
+                            m4b_config_path,
+                            app_config_path,
+                            user_config_path,
+                        )
                     print(f"\n{Fore.GREEN}Switched to: {selected}{Style.RESET_ALL}")
                     print(
                         f"{Fore.YELLOW}Restart apps stack to apply the new limits.{Style.RESET_ALL}"
@@ -92,5 +94,7 @@ def main(
                 input("\nPress Enter to continue...")
             else:
                 print(f"{Fore.YELLOW}Invalid selection.{Style.RESET_ALL}")
+        except InstallationBusyError as exc:
+            print(exc)
         except ValueError:
             print(f"{Fore.YELLOW}Invalid selection.{Style.RESET_ALL}")

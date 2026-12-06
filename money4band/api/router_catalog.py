@@ -86,7 +86,7 @@ def add_source(
 ) -> dict[str, Any]:
     if payload.type not in SOURCE_TYPES:
         raise HTTPException(status_code=400, detail=f"Invalid type {payload.type!r}")
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         try:
             decl = cm.add_source(
                 paths.m4b_config,
@@ -110,7 +110,7 @@ def remove_source(
     name: str,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         if not cm.remove_source(paths.m4b_config, name):
             raise HTTPException(status_code=404, detail=f"Source {name!r} not found")
         _invalidate_config_cache()
@@ -123,7 +123,7 @@ def set_source_enabled(
     payload: SourceToggle,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         if not cm.set_source_enabled(paths.m4b_config, name, payload.enabled):
             raise HTTPException(status_code=404, detail=f"Source {name!r} not found")
         _invalidate_config_cache()
@@ -135,7 +135,7 @@ def refresh_all(
     paths: ConfigPaths = Depends(get_paths),
 ) -> list[dict[str, Any]]:
     """Force-refresh every enabled remote source."""
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         return cm.refresh_source(paths.m4b_config, None)
 
 
@@ -144,7 +144,7 @@ def refresh_one(
     name: str,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         try:
             results = cm.refresh_source(paths.m4b_config, name)
         except CatalogSourceError as exc:
@@ -167,7 +167,7 @@ def set_category(
     payload: CategoryToggle,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         try:
             cm.set_category(paths.m4b_config, name, payload.active)
         except CatalogSourceError as exc:

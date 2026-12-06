@@ -85,7 +85,7 @@ def set_dns(
     """Update the DNS configuration."""
     from money4band.system.info import get_dns_modes, set_dns_mode
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         m4b = load_m4b_config()
         valid_modes = get_dns_modes(m4b)
         if payload.mode not in valid_modes:

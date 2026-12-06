@@ -43,7 +43,7 @@ def create_new_backup(
     """Create a new backup of the current config."""
     from money4band.core.backup import create_backup
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         backup_path = create_backup(paths.user_config)
     return {"status": "ok", "path": str(backup_path)}
 
@@ -64,7 +64,7 @@ def restore_from_backup(
 
     # Resolve at request time: freezing the backup dir at import broke
     # restores after a data-dir migration (validated against a stale dir).
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         resolved = Path(payload.path).resolve()
         if not resolved.is_relative_to(get_backup_dir().resolve()):
             raise HTTPException(
@@ -84,6 +84,6 @@ def cleanup_old_backups(
     """Delete old backups, keeping the *keep* most recent."""
     from money4band.core.backup import cleanup_backups
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         deleted = cleanup_backups(keep=keep)
     return {"status": "ok", "deleted_count": deleted}

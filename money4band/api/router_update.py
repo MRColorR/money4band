@@ -60,7 +60,7 @@ def apply_update(
 
     from money4band.updater import apply_update, check_for_update
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         m4b = load_m4b_config()
         target = payload.version or check_for_update(m4b)
         if not target:

@@ -75,7 +75,7 @@ async def save_setup(
     edit = await _edit(request)
 
     def save() -> dict[str, Any]:
-        with config_write_lock:
+        with config_write_lock(paths.user_config):
             return _setup(paths, edit, save=True)
 
     try:

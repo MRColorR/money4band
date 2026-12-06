@@ -67,3 +67,6 @@ config/.setup_progress.json
 # User-created profiles and app overlays
 /config/profiles/
 /config/apps.d/*.json
+
+# Installation mutation lock markers
+*.m4b-lock

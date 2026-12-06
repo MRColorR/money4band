@@ -140,9 +140,40 @@ async function staleImportPreviewIsDiscarded(browser) {
   }
 }
 
+async function updateCanBeRetriedAfterBusyResponse(browser) {
+  const page = await servedPage(browser, (url) => {
+    if (url === "/api/update/check") return { update_available: true, latest_version: "5.1.3" };
+  });
+  const busy = "Another Money4Band operation is changing this installation. Wait for it to finish, then retry.";
+  let attempts = 0;
+  await page.route(origin + "/api/update/apply", (route) => {
+    attempts += 1;
+    return route.fulfill(attempts === 1
+      ? { status: 409, json: { detail: busy } }
+      : { json: { updated_to: "5.1.3" } });
+  });
+  try {
+    await page.goto(origin);
+    await page.getByRole("button", { name: "Check for updates" }).click();
+    const install = page.getByRole("button", { name: "Install update", exact: true });
+    const confirm = page.getByRole("dialog", { name: "Install update" })
+      .getByRole("button", { name: "Install update", exact: true });
+    await install.click();
+    await confirm.click();
+    await page.getByText(busy, { exact: true }).waitFor();
+    await install.click();
+    await confirm.click();
+    await page.getByText(/Installed version 5\.1\.3/).waitFor();
+    assert.equal(attempts, 2);
+  } finally {
+    await page.close();
+  }
+}
+
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.M4B_BROWSER_EXECUTABLE, headless: true });
-  const tests = [startFromSkipFragment, setupProviderWithGeneratedId, staleImportPreviewIsDiscarded];
+  const tests = [startFromSkipFragment, setupProviderWithGeneratedId, staleImportPreviewIsDiscarded,
+    updateCanBeRetriedAfterBusyResponse];
   try {
     for (const test of tests) {
       try {

@@ -71,7 +71,7 @@ async def save_import(
     payload = await _payload(request)
 
     def save():
-        with config_write_lock:
+        with config_write_lock(paths.user_config):
             return apply_setup_import(
                 payload.source,
                 payload.content,

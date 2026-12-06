@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from copy import deepcopy
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -58,7 +59,7 @@ def update_user_config(
     """
     from money4band.core.dumper import write_json
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         cfg = deepcopy(load_user_config())
         unknown = set(payload.data) - set(cfg)
         if unknown:
@@ -90,7 +91,7 @@ def reset_config(
 
     from money4band.core.reset import reset_config
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         template = os.path.join(paths.base_dir, "template", "user-config.json")
         if not os.path.isfile(template):
             raise HTTPException(status_code=404, detail="Template not found")
@@ -156,7 +157,7 @@ def set_limits(
     from money4band.core.dumper import write_json
     from money4band.system.detector import calculate_resource_limits, get_valid_profiles
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         m4b = load_m4b_config()
         valid = get_valid_profiles(m4b)
         if payload.profile not in valid:
@@ -242,7 +243,7 @@ def update_dashboard_config(
             detail="Provide at least one of: enabled, port",
         )
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         kwargs: dict[str, Any] = {}
         if payload.enabled is not None:
             kwargs["enabled"] = payload.enabled
@@ -252,5 +253,7 @@ def update_dashboard_config(
         if payload.port is not None:
             kwargs["port"] = payload.port
 
-        set_dashboard_state(paths.config_dir, **kwargs)
+        set_dashboard_state(
+            paths.config_dir, user_file=str(Path(paths.user_config).resolve()), **kwargs
+        )
     return {"status": "ok"}

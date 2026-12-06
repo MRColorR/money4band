@@ -94,7 +94,7 @@ def start_stack(paths: ConfigPaths = Depends(get_paths)) -> dict[str, Any]:
     from money4band.docker.start import start_all_stacks
 
     try:
-        with config_write_lock:
+        with config_write_lock(paths.user_config):
             warnings = _regenerate_stack_files(paths)
             started = start_all_stacks(**_start_args(paths))
             if not started:
@@ -120,7 +120,7 @@ def stop_stack(paths: ConfigPaths = Depends(get_paths)) -> dict[str, Any]:
     from money4band.docker.stop import stop_all_stacks
 
     try:
-        with config_write_lock:
+        with config_write_lock(paths.user_config):
             stopped = stop_all_stacks(**_stack_args(paths))
             if not stopped:
                 raise HTTPException(
@@ -152,7 +152,7 @@ def restart_stack(paths: ConfigPaths = Depends(get_paths)) -> dict[str, Any]:
     from money4band.docker.stop import stop_all_stacks
 
     try:
-        with config_write_lock:
+        with config_write_lock(paths.user_config):
             warnings = _regenerate_stack_files(paths)
             stopped = stop_all_stacks(**_stack_args(paths))
             if not stopped:

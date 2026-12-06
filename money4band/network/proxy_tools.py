@@ -10,6 +10,7 @@ from colorama import Fore, Style, just_fix_windows_console
 
 from money4band.core.dumper import write_json
 from money4band.core.loader import load_json_config
+from money4band.core.mutation import InstallationBusyError, installation_mutation
 from money4band.docker.helper import get_active_profiles
 from money4band.docker.stack_files import prepare_stack_files
 from money4band.docker.start import start_all_stacks
@@ -286,11 +287,15 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> N
             selected_option = menu_options[choice_index - 1]
             logger.info(f"User selected menu option: {selected_option['label']}")
 
-            globals()[selected_option["function"]](
-                app_config_path=app_config_path,
-                m4b_config_path=m4b_config_path,
-                user_config_path=user_config_path,
-            )
+            try:
+                with installation_mutation(user_config_path):
+                    globals()[selected_option["function"]](
+                        app_config_path=app_config_path,
+                        m4b_config_path=m4b_config_path,
+                        user_config_path=user_config_path,
+                    )
+            except InstallationBusyError as exc:
+                print(exc)
         else:
             print(
                 f"{Fore.YELLOW}Invalid selection. Choose 1-{len(menu_options)} or a shortcut.{Style.RESET_ALL}"

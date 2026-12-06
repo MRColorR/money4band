@@ -75,7 +75,7 @@ def get_api_key_info(
     """Return a masked preview of the current API key."""
     from money4band.api.server import ensure_api_key
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         key = ensure_api_key(paths.config_dir)
     if key:
         preview = "*" * max(0, len(key) - 8) + key[-8:]
@@ -90,7 +90,7 @@ def regenerate_key(
     """Regenerate the dashboard API key.  The new key is shown once."""
     from money4band.api.server import regenerate_api_key
 
-    with config_write_lock:
+    with config_write_lock(paths.user_config):
         new_key = regenerate_api_key(paths.config_dir)
     if not new_key:
         from fastapi import HTTPException

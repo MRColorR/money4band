@@ -23,6 +23,7 @@ from money4band.core.backup import (
     restore_backup,
 )
 from money4band.core.crypto import ensure_config_encrypted
+from money4band.core.mutation import InstallationBusyError, installation_mutation
 from money4band.core.reset import main as reset_main
 from money4band.system import detector
 from money4band.ui.cls import cls
@@ -205,38 +206,39 @@ def _ensure_user_config(args: argparse.Namespace, user_config_path: str) -> None
     Also detects template-default configs (all placeholder values) and
     prompts the user to run setup.
     """
-    _ensure_config_dir(args)
-    if not os.path.exists(user_config_path):
-        logger.info("User config not found. Resetting from template...")
-        reset_main(
-            app_config_path=None,
-            m4b_config_path=None,
-            user_config_path=user_config_path,
-            src_path=args.template_user_config_path,
-            dest_path=user_config_path,
-        )
-        # Auto-set nickname from OS account so the greeting works immediately.
-        from money4band.ui.banner import ensure_nickname
+    with installation_mutation(user_config_path):
+        _ensure_config_dir(args)
+        if not os.path.exists(user_config_path):
+            logger.info("User config not found. Resetting from template...")
+            reset_main(
+                app_config_path=None,
+                m4b_config_path=None,
+                user_config_path=user_config_path,
+                src_path=args.template_user_config_path,
+                dest_path=user_config_path,
+            )
+            # Auto-set nickname from OS account so the greeting works immediately.
+            from money4band.ui.banner import ensure_nickname
 
+            try:
+                cfg = loader.load_json_config(user_config_path)
+                ensure_nickname(cfg)
+                dumper.write_json(cfg, user_config_path)
+            except Exception:  # noqa: BLE001
+                pass  # best-effort. setup wizard will fix it
+        # Backfill resource limits when unset. The compose file references
+        # ${APP_CPU_LIMIT_*}/${APP_MEM_*}, which need concrete values in .env.
         try:
             cfg = loader.load_json_config(user_config_path)
-            ensure_nickname(cfg)
-            dumper.write_json(cfg, user_config_path)
-        except Exception:  # noqa: BLE001
-            pass  # best-effort. setup wizard will fix it
-    # Backfill resource limits when unset. The compose file references
-    # ${APP_CPU_LIMIT_*}/${APP_MEM_*}, which need concrete values in .env.
-    try:
-        cfg = loader.load_json_config(user_config_path)
-        if not cfg.get("resource_limits"):
-            m4b_cfg = loader.load_json_config(
-                os.path.join(args.config_dir, args.config_m4b_file)
-            )
-            detector.calculate_resource_limits(user_config_path, m4b_config=m4b_cfg)
-    except Exception as exc:  # noqa: BLE001
-        logger.warning("Could not backfill resource limits: %s", exc)
-    ensure_config_encrypted(user_config_path)
-    register_encryption_hooks(user_config_path)
+            if not cfg.get("resource_limits"):
+                m4b_cfg = loader.load_json_config(
+                    os.path.join(args.config_dir, args.config_m4b_file)
+                )
+                detector.calculate_resource_limits(user_config_path, m4b_config=m4b_cfg)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not backfill resource limits: %s", exc)
+        ensure_config_encrypted(user_config_path)
+        register_encryption_hooks(user_config_path)
 
 
 def _has_template_defaults(user_config_path: str) -> bool:
@@ -268,7 +270,8 @@ def _encrypt_on_exit() -> None:
     """Best-effort encrypt all registered config paths."""
     for path in _encrypt_on_exit_paths:
         try:
-            ensure_config_encrypted(path)
+            with installation_mutation(path):
+                ensure_config_encrypted(path)
         except Exception:
             pass  # Best-effort during shutdown
 
@@ -344,7 +347,7 @@ def mainmenu(
     # Static dispatch table - replaces dynamic load_modules_from_directory()
     from money4band.apps.catalog import main as _fn_app_catalog
     from money4band.apps.setup import main as _fn_setup_apps
-    from money4band.core.reset import main as _fn_reset_config
+    from money4band.core.reset import main as reset_menu_config
     from money4band.dashboard.menu import main as _fn_dashboard
     from money4band.docker.generator import main as _generator
     from money4band.docker.install import main as _fn_install_docker
@@ -386,6 +389,16 @@ def mainmenu(
 
         _update_installation(loader.load_json_config(m4b_config_path))
         pause("Press Enter to return to the menu.")
+
+    def _fn_reset_config(
+        app_config_path: str, m4b_config_path: str, user_config_path: str
+    ) -> None:
+        reset_menu_config(
+            app_config_path,
+            m4b_config_path,
+            user_config_path,
+            dest_path=user_config_path,
+        )
 
     def _fn_restart_stack(
         app_config_path: str, m4b_config_path: str, user_config_path: str
@@ -433,39 +446,46 @@ def mainmenu(
     while True:
         if config_stale:
             try:
-                logger.info("Loading configurations")
+                with installation_mutation(user_config_path):
+                    logger.info("Loading configurations")
+                    m4b_config = loader.load_json_config(m4b_config_path)
+                    user_config = loader.load_json_config(user_config_path)
+                    logger.info("Configurations loaded successfully")
+
+                    logger.debug("Detecting OS and architecture")
+                    system_info = {
+                        **detector.detect_os(m4b_config),
+                        **detector.detect_architecture(m4b_config),
+                    }
+
+                    device_info = user_config.setdefault("device_info", {})
+                    device_info["os_type"] = system_info.get("os_type")
+                    device_info["detected_architecture"] = system_info.get("arch")
+                    device_info["detected_docker_arch"] = system_info.get("dkarch")
+
+                    # Add default platform for apps if not already present
+                    for app_name in user_config.get("apps", {}):
+                        app_config = user_config["apps"].setdefault(app_name, {})
+                        if "docker_platform" not in app_config:
+                            app_config["docker_platform"] = (
+                                f"linux/{device_info['detected_docker_arch']}"
+                            )
+
+                    dumper.write_json(user_config, user_config_path)
+                    logger.info(
+                        f"System info and default platform stored: {device_info}"
+                    )
+
+                    logger.debug("Calculating resources limits based on system")
+                    detector.calculate_resource_limits(
+                        user_config_path_or_dict=user_config_path,
+                        m4b_config=m4b_config,
+                    )
+                    # calculate_resource_limits writes user-config on disk.
+                    user_config = loader.load_json_config(user_config_path)
+                    config_stale = False
+            except InstallationBusyError:
                 m4b_config = loader.load_json_config(m4b_config_path)
-                user_config = loader.load_json_config(user_config_path)
-                logger.info("Configurations loaded successfully")
-
-                logger.debug("Detecting OS and architecture")
-                system_info = {
-                    **detector.detect_os(m4b_config),
-                    **detector.detect_architecture(m4b_config),
-                }
-
-                device_info = user_config.setdefault("device_info", {})
-                device_info["os_type"] = system_info.get("os_type")
-                device_info["detected_architecture"] = system_info.get("arch")
-                device_info["detected_docker_arch"] = system_info.get("dkarch")
-
-                # Add default platform for apps if not already present
-                for app_name in user_config.get("apps", {}):
-                    app_config = user_config["apps"].setdefault(app_name, {})
-                    if "docker_platform" not in app_config:
-                        app_config["docker_platform"] = (
-                            f"linux/{device_info['detected_docker_arch']}"
-                        )
-
-                dumper.write_json(user_config, user_config_path)
-                logger.info(f"System info and default platform stored: {device_info}")
-
-                logger.debug("Calculating resources limits based on system")
-                detector.calculate_resource_limits(
-                    user_config_path_or_dict=user_config_path,
-                    m4b_config=m4b_config,
-                )
-                # calculate_resource_limits writes user-config on disk.
                 user_config = loader.load_json_config(user_config_path)
                 config_stale = False
             except FileNotFoundError as e:
@@ -536,7 +556,23 @@ def mainmenu(
                 )
                 handler = menu_dispatch.get(function_name)
                 if handler:
-                    handler(apps_config_path, m4b_config_path, user_config_path)
+                    try:
+                        if function_name in {
+                            "fn_dashboard",
+                            "fn_app_catalog",
+                            "system_info",
+                            "fn_multiproxy_tools",
+                            "fn_resource_profiles",
+                            "fn_bye",
+                        }:
+                            handler(apps_config_path, m4b_config_path, user_config_path)
+                        else:
+                            with installation_mutation(user_config_path):
+                                handler(
+                                    apps_config_path, m4b_config_path, user_config_path
+                                )
+                    except InstallationBusyError as exc:
+                        print(exc)
                     # Menu actions mutate the configs on disk - reload on
                     # the next iteration.
                     config_stale = True
@@ -575,17 +611,18 @@ def _cmd_menu(args: argparse.Namespace) -> None:
     m4b_config_path, apps_config_path, user_config_path = _resolve_paths(args)
     _ensure_user_config(args, user_config_path)
 
-    if _has_template_defaults(user_config_path):
-        just_fix_windows_console()
-        print(
-            f"\n{Fore.YELLOW}It looks like this is your first run - "
-            f"the config still has placeholder values.{Style.RESET_ALL}"
-        )
-        print("Running the setup wizard to configure your apps...\n")
-        _auto_backup(user_config_path)
-        from money4band.apps.setup import main as setup_main
+    with installation_mutation(user_config_path):
+        if _has_template_defaults(user_config_path):
+            just_fix_windows_console()
+            print(
+                f"\n{Fore.YELLOW}It looks like this is your first run - "
+                f"the config still has placeholder values.{Style.RESET_ALL}"
+            )
+            print("Running the setup wizard to configure your apps...\n")
+            _auto_backup(user_config_path)
+            from money4band.apps.setup import main as setup_main
 
-        setup_main(apps_config_path, m4b_config_path, user_config_path)
+            setup_main(apps_config_path, m4b_config_path, user_config_path)
 
     mainmenu(
         m4b_config_path=m4b_config_path,
@@ -763,7 +800,8 @@ def _run_setup_import(
 
 def _cmd_import_setup(args: argparse.Namespace) -> None:
     _, app_config_path, user_config_path = _resolve_paths(args)
-    _ensure_user_config(args, user_config_path)
+    if args.apply or not os.path.isfile(user_config_path):
+        _ensure_user_config(args, user_config_path)
     try:
         _run_setup_import(
             app_config_path,
@@ -1161,7 +1199,8 @@ def _cmd_ip(args: argparse.Namespace) -> None:
 def _cmd_info(args: argparse.Namespace) -> None:
     """Display system information dashboard."""
     m4b_config_path, apps_config_path, user_config_path = _resolve_paths(args)
-    _ensure_user_config(args, user_config_path)
+    if not os.path.isfile(user_config_path) or not os.path.isfile(m4b_config_path):
+        _ensure_user_config(args, user_config_path)
     just_fix_windows_console()
 
     m4b_config = loader.load_json_config(m4b_config_path)
@@ -1311,6 +1350,15 @@ def _cmd_dashboard(args: argparse.Namespace) -> None:
     """Manage the web dashboard & API server."""
     from money4band.dashboard.cli import handle_dashboard_action
 
+    files = {}
+    if (
+        user_file := getattr(args, "config_usr_file", "user-config.json")
+    ) != "user-config.json":
+        files["user_file"] = user_file
+    if (
+        m4b_file := getattr(args, "config_m4b_file", "m4b-config.json")
+    ) != "m4b-config.json":
+        files["m4b_file"] = m4b_file
     handle_dashboard_action(
         action=getattr(args, "dashboard_action", None),
         config_dir=getattr(args, "config_dir", os.path.join(BASE_DIR, "config")),
@@ -1318,6 +1366,7 @@ def _cmd_dashboard(args: argparse.Namespace) -> None:
         host=getattr(args, "host", "127.0.0.1"),
         port=getattr(args, "port", 8088),
         background=getattr(args, "background", False),
+        **files,
     )
 
 
@@ -2003,7 +2052,9 @@ def _handle_dashboard_auto_start(args: argparse.Namespace) -> None:
         return
 
     config_dir = getattr(args, "config_dir", os.path.join(BASE_DIR, "config"))
-    user_cfg_path = os.path.join(config_dir, "user-config.json")
+    user_file = getattr(args, "config_usr_file", "user-config.json")
+    m4b_file = getattr(args, "config_m4b_file", "m4b-config.json")
+    user_cfg_path = os.path.join(config_dir, user_file)
     if not os.path.isfile(user_cfg_path):
         # First launch, create user-config from template so the dashboard
         # can honour the default enabled=True on the very first run.
@@ -2019,7 +2070,7 @@ def _handle_dashboard_auto_start(args: argparse.Namespace) -> None:
     if flag is not None:
         from money4band.dashboard.setup import set_dashboard_state
 
-        set_dashboard_state(config_dir, enabled=flag)
+        set_dashboard_state(config_dir, enabled=flag, user_file=user_file)
 
     # Read the (possibly just-updated) config to decide whether to start.
     try:
@@ -2041,12 +2092,46 @@ def _handle_dashboard_auto_start(args: argparse.Namespace) -> None:
     # Dashboard is enabled - start it in background.
     from money4band.dashboard.setup import auto_start_dashboard
 
-    auto_start_dashboard(config_dir, BASE_DIR)
+    auto_start_dashboard(config_dir, BASE_DIR, user_file=user_file, m4b_file=m4b_file)
 
 
 # ---------------------------------------------------------------------------
 # Entry point
 # ---------------------------------------------------------------------------
+
+
+def _mutates_installation(args: argparse.Namespace) -> bool:
+    if args.command == "import-setup":
+        return args.apply
+    if args.command == "catalog":
+        return args.catalog_action in {
+            "add",
+            "remove",
+            "enable",
+            "disable",
+            "refresh",
+        } or (
+            args.catalog_action == "category"
+            and args.category_action in {"enable", "disable"}
+        )
+    if args.command == "config":
+        return args.config_action in {"edit", "migrate-data-dir"}
+    if args.command == "dns":
+        return args.dns_action == "set"
+    if args.command == "profile":
+        return args.profile_action in {"create", "switch", "delete"}
+    return args.command in {
+        "setup",
+        "stack",
+        "generate",
+        "reset",
+        "clean",
+        "backup",
+        "restore",
+        "update",
+        "limit",
+        "app",
+    }
 
 
 def _run_cli() -> None:
@@ -2076,7 +2161,12 @@ def _run_cli() -> None:
 
     handler = _SUBCOMMAND_DISPATCH.get(args.command)
     if handler:
-        handler(args)
+        if not _mutates_installation(args):
+            handler(args)
+        else:
+            _, _, user_config_path = _resolve_paths(args)
+            with installation_mutation(user_config_path):
+                handler(args)
     else:
         # No subcommand -> show update banner, then launch interactive menu
         try:
@@ -2100,6 +2190,9 @@ def main() -> None:
     """
     try:
         _run_cli()
+    except InstallationBusyError as exc:
+        print(exc, file=sys.stderr)
+        sys.exit(1)
     except KeyboardInterrupt:
         print(f"\n{Fore.YELLOW}Interrupted.{Style.RESET_ALL}", file=sys.stderr)
         sys.exit(130)

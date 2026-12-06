@@ -376,16 +376,24 @@ _config_dir: str = ""
 _ALLOWED_ACTIONS = {"start", "stop", "restart"}
 
 
-def configure(config_dir: str, base_dir: str | None = None) -> None:
+def configure(
+    config_dir: str,
+    base_dir: str | None = None,
+    *,
+    user_file: str = "user-config.json",
+    m4b_file: str = "m4b-config.json",
+) -> None:
     """Set config directory for the dashboard API and all routers."""
     global _config_dir, _api_key
     _config_dir = config_dir
     if base_dir is None:
         base_dir = str(install_dir())
-    configure_paths(config_dir=config_dir, base_dir=base_dir)
+    configure_paths(
+        config_dir=config_dir, base_dir=base_dir, user_file=user_file, m4b_file=m4b_file
+    )
 
     # Load API key from user-config if present (do NOT generate here).
-    user_cfg_path = os.path.join(config_dir, "user-config.json")
+    user_cfg_path = get_paths().user_config
     try:
         from money4band.core.loader import load_json_config
 
@@ -407,7 +415,9 @@ def ensure_api_key(config_dir: str) -> str:
 
     from money4band.dashboard.setup import ensure_api_key_on_disk
 
-    key = ensure_api_key_on_disk(config_dir)
+    key = ensure_api_key_on_disk(
+        config_dir, user_file=os.path.abspath(get_paths().user_config)
+    )
     _api_key = key
     return key
 
@@ -417,7 +427,9 @@ def regenerate_api_key(config_dir: str) -> str:
     global _api_key
     from money4band.dashboard.setup import regenerate_api_key_on_disk
 
-    key = regenerate_api_key_on_disk(config_dir)
+    key = regenerate_api_key_on_disk(
+        config_dir, user_file=os.path.abspath(get_paths().user_config)
+    )
     if key:
         _api_key = key
     return key
@@ -627,7 +639,7 @@ def container_action(container: str, action: str) -> dict[str, str]:
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", container):
         raise HTTPException(status_code=400, detail="Invalid container name")
 
-    with config_write_lock:
+    with config_write_lock(get_paths().user_config):
         return _container_action(container, action)
 
 
@@ -650,11 +662,11 @@ def _container_action(container: str, action: str) -> dict[str, str]:
 
     if action in {"start", "restart"}:
         from money4band.api._deps import load_app_config
-        from money4band.core.loader import retired_app_names
         from money4band.docker.start import check_saved_proxy_stacks
+        from money4band.network.proxy_policy import saved_service_retired
 
         try:
-            if target["service"] in retired_app_names(load_app_config()):
+            if saved_service_retired(target["service"], load_app_config()):
                 raise ProxyPolicyError(
                     f"{target['service']} is retired. Stop or remove its old deployment."
                 )
@@ -785,7 +797,8 @@ def start_server(
     global _exposed
     _exposed = host not in ("127.0.0.1", "::1", "localhost")
 
-    configure(_config_dir)
+    if not get_paths().user_config:
+        configure(_config_dir)
     _mount_frontend()
 
     # Always verify port availability.

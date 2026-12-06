@@ -8,6 +8,7 @@ from typing import Any
 
 from colorama import Fore, Style
 
+from money4band.core.mutation import InstallationBusyError, installation_mutation
 from money4band.ui.prompt import ask_question_yn
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,9 @@ def ensure_api_key_in_config(user_config: dict[str, Any]) -> str:
     return key
 
 
-def ensure_api_key_on_disk(config_dir: str) -> str:
+def ensure_api_key_on_disk(
+    config_dir: str, *, user_file: str = "user-config.json"
+) -> str:
     """Generate and persist an API key if one doesn't exist yet.
 
     Loads the user-config from *config_dir*, ensures a key exists, and
@@ -83,41 +86,49 @@ def ensure_api_key_on_disk(config_dir: str) -> str:
     """
     import os
 
-    user_cfg_path = os.path.join(config_dir, "user-config.json")
+    user_cfg_path = os.path.join(config_dir, user_file)
     try:
         from money4band.core.dumper import write_json
         from money4band.core.loader import load_json_config
 
-        cfg = load_json_config(user_cfg_path)
-        old_key = cfg.get("m4b_dashboard", {}).get("api_key", "")
-        key = ensure_api_key_in_config(cfg)
-        if key != old_key:
-            write_json(cfg, user_cfg_path)
-        return key
+        with installation_mutation(user_cfg_path):
+            cfg = load_json_config(user_cfg_path)
+            old_key = cfg.get("m4b_dashboard", {}).get("api_key", "")
+            key = ensure_api_key_in_config(cfg)
+            if key != old_key:
+                write_json(cfg, user_cfg_path)
+            return key
+    except InstallationBusyError:
+        raise
     except Exception:  # noqa: BLE001
         logger.debug("Could not generate API key", exc_info=True)
         return ""
 
 
-def regenerate_api_key_on_disk(config_dir: str) -> str:
+def regenerate_api_key_on_disk(
+    config_dir: str, *, user_file: str = "user-config.json"
+) -> str:
     """Force-generate a new API key, replacing any existing one.
 
     Returns the new key, or ``""`` on failure.
     """
     import os
 
-    user_cfg_path = os.path.join(config_dir, "user-config.json")
+    user_cfg_path = os.path.join(config_dir, user_file)
     try:
         from money4band.core.dumper import write_json
         from money4band.core.loader import load_json_config
 
-        cfg = load_json_config(user_cfg_path)
-        dash = cfg.setdefault("m4b_dashboard", {})
-        new_key = secrets.token_urlsafe(32)
-        dash["api_key"] = new_key
-        write_json(cfg, user_cfg_path)
-        logger.info("Regenerated dashboard API key")
-        return new_key
+        with installation_mutation(user_cfg_path):
+            cfg = load_json_config(user_cfg_path)
+            dash = cfg.setdefault("m4b_dashboard", {})
+            new_key = secrets.token_urlsafe(32)
+            dash["api_key"] = new_key
+            write_json(cfg, user_cfg_path)
+            logger.info("Regenerated dashboard API key")
+            return new_key
+    except InstallationBusyError:
+        raise
     except Exception:  # noqa: BLE001
         logger.debug("Could not regenerate API key", exc_info=True)
         return ""
@@ -361,6 +372,8 @@ def spawn_dashboard_background(
     host: str = "127.0.0.1",
     port: int,
     owner: str = "manual",
+    user_file: str = "user-config.json",
+    m4b_file: str = "m4b-config.json",
 ) -> int:
     """Spawn the dashboard in a detached background process (cross-platform).
 
@@ -384,6 +397,10 @@ def spawn_dashboard_background(
             sys.executable,
             "--config-dir",
             config_dir,
+            "--config-usr-file",
+            user_file,
+            "--config-m4b-file",
+            m4b_file,
             "dashboard",
             "serve",
             "--host",
@@ -397,7 +414,8 @@ def spawn_dashboard_background(
             "-c",
             (
                 "from money4band.api.server import configure, start_server; "
-                f"configure({config_dir!r}, base_dir={base_dir!r}); "
+                f"configure({config_dir!r}, base_dir={base_dir!r}, "
+                f"user_file={user_file!r}, m4b_file={m4b_file!r}); "
                 f"start_server(host={host!r}, port={port})"
             ),
         ]
@@ -432,7 +450,11 @@ def spawn_dashboard_background(
 
 
 def set_dashboard_state(
-    config_dir: str, *, enabled: bool, port: int | None = None
+    config_dir: str,
+    *,
+    enabled: bool,
+    port: int | None = None,
+    user_file: str = "user-config.json",
 ) -> None:
     """Persist the dashboard ``enabled`` flag (and optionally *port*) to disk.
 
@@ -441,23 +463,34 @@ def set_dashboard_state(
     """
     import os
 
-    user_cfg_path = os.path.join(config_dir, "user-config.json")
+    user_cfg_path = os.path.join(config_dir, user_file)
     try:
         from money4band.core.dumper import write_json
         from money4band.core.loader import load_json_config
 
-        cfg = load_json_config(user_cfg_path)
-        dash = cfg.setdefault("m4b_dashboard", {})
-        dash["enabled"] = enabled
-        if port is not None:
-            dash["port"] = port
-        write_json(cfg, user_cfg_path)
-        logger.debug("Dashboard state persisted: enabled=%s, port=%s", enabled, port)
+        with installation_mutation(user_cfg_path):
+            cfg = load_json_config(user_cfg_path)
+            dash = cfg.setdefault("m4b_dashboard", {})
+            dash["enabled"] = enabled
+            if port is not None:
+                dash["port"] = port
+            write_json(cfg, user_cfg_path)
+            logger.debug(
+                "Dashboard state persisted: enabled=%s, port=%s", enabled, port
+            )
+    except InstallationBusyError:
+        raise
     except Exception:  # noqa: BLE001
         logger.debug("Could not persist dashboard state", exc_info=True)
 
 
-def auto_start_dashboard(config_dir: str, base_dir: str) -> None:
+def auto_start_dashboard(
+    config_dir: str,
+    base_dir: str,
+    *,
+    user_file: str = "user-config.json",
+    m4b_file: str = "m4b-config.json",
+) -> None:
     """Start the dashboard in background if ``m4b_dashboard.enabled`` is True.
 
     Called from ``main()`` on every M4B launch so the dashboard is always
@@ -469,7 +502,7 @@ def auto_start_dashboard(config_dir: str, base_dir: str) -> None:
 
     from money4band.core.loader import load_json_config
 
-    user_cfg_path = os.path.join(config_dir, "user-config.json")
+    user_cfg_path = os.path.join(config_dir, user_file)
     try:
         user_config = load_json_config(user_cfg_path)
     except Exception:  # noqa: BLE001
@@ -487,15 +520,22 @@ def auto_start_dashboard(config_dir: str, base_dir: str) -> None:
     try:
         from money4band.api.server import configure, find_dashboard_port
 
-        configure(config_dir, base_dir=base_dir)
+        configure(config_dir, base_dir=base_dir, user_file=user_file, m4b_file=m4b_file)
         port = find_dashboard_port(preferred_port)
     except Exception:  # noqa: BLE001
         logger.debug("Could not resolve dashboard port", exc_info=True)
         return
 
-    api_key = ensure_api_key_on_disk(config_dir)
+    api_key = ensure_api_key_on_disk(config_dir, user_file=user_file)
 
-    pid = spawn_dashboard_background(config_dir, base_dir, port=port, owner="auto")
+    pid = spawn_dashboard_background(
+        config_dir,
+        base_dir,
+        port=port,
+        owner="auto",
+        user_file=user_file,
+        m4b_file=m4b_file,
+    )
     _register_auto_dashboard_cleanup(config_dir, pid)
 
     from money4band.network.networker import is_port_in_use
