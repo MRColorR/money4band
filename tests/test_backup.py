@@ -2,6 +2,7 @@
 
 import json
 import time
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pytest
@@ -197,3 +198,27 @@ def test_failed_backup_restore_preserves_original_bytes(tmp_path, monkeypatch):
 
     assert target.read_bytes() == b"original"
     assert not list(tmp_path.glob("*.tmp"))
+
+
+def test_same_instant_backups_keep_each_restore_point(sample_config, monkeypatch):
+    class FrozenClock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2026, 12, 6, 8, 24, 40, tzinfo=timezone.utc)
+
+    monkeypatch.setattr("money4band.core.backup.datetime", FrozenClock)
+    config = Path(sample_config)
+    paths = []
+    for version in (b"original", b"first change", b"second change"):
+        config.write_bytes(version)
+        paths.append(create_backup(sample_config))
+
+    assert paths[0].name == "user-config.20261206T082440Z.bak"
+    assert [backup.path for backup in list_backups()] == paths[::-1]
+    assert [path.read_bytes() for path in paths] == [
+        b"original",
+        b"first change",
+        b"second change",
+    ]
+    restore_backup(paths[0], sample_config)
+    assert config.read_bytes() == b"original"

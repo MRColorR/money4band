@@ -13,7 +13,7 @@ import logging
 import os
 import shutil
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
@@ -22,6 +22,8 @@ from money4band.core.paths import get_m4b_data_dir
 logger = logging.getLogger(__name__)
 
 DEFAULT_KEEP = 5
+_BACKUP_TIMESTAMP = "%Y%m%dT%H%M%SZ"
+_PRECISE_BACKUP_TIMESTAMP = "%Y%m%dT%H%M%S.%fZ"
 
 
 class BackupInfo(NamedTuple):
@@ -50,9 +52,25 @@ def create_backup(config_path: str) -> Path:
     if not src.is_file():
         raise FileNotFoundError(f"Config file not found: {config_path}")
 
-    ts = datetime.now(tz=timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    dest = _backup_dir() / f"user-config.{ts}.bak"
-    shutil.copy2(str(src), str(dest))
+    now = datetime.now(tz=timezone.utc)
+    ts = now.strftime(_BACKUP_TIMESTAMP)
+    folder = _backup_dir()
+    while True:
+        dest = folder / f"user-config.{ts}.bak"
+        try:
+            fd = os.open(dest, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+        except FileExistsError:
+            now += timedelta(microseconds=1)
+            ts = now.strftime(_PRECISE_BACKUP_TIMESTAMP)
+        else:
+            break
+    try:
+        with os.fdopen(fd, "wb") as target, src.open("rb") as source:
+            shutil.copyfileobj(source, target)
+        shutil.copystat(src, dest)
+    except OSError:
+        dest.unlink(missing_ok=True)
+        raise
     logger.info("Backup created: %s", dest)
     return dest
 
@@ -62,11 +80,12 @@ def list_backups() -> list[BackupInfo]:
     result: list[BackupInfo] = []
     bdir = _backup_dir()
     for p in bdir.glob("user-config.*.bak"):
-        # Extract timestamp from filename: user-config.20260320T120000Z.bak
-        stem = p.stem  # user-config.20260320T120000Z
-        ts_str = stem.split(".", 1)[1] if "." in stem else ""
+        ts_str = p.stem.removeprefix("user-config.")
+        timestamp_format = (
+            _PRECISE_BACKUP_TIMESTAMP if "." in ts_str else _BACKUP_TIMESTAMP
+        )
         try:
-            ts = datetime.strptime(ts_str, "%Y%m%dT%H%M%SZ").replace(
+            ts = datetime.strptime(ts_str, timestamp_format).replace(
                 tzinfo=timezone.utc
             )
         except ValueError:
