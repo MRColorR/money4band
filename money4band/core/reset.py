@@ -4,6 +4,8 @@ import json
 import logging
 import os
 import shutil
+import tempfile
+from pathlib import Path
 
 
 def reset_config(src_path: str, dest_path: str) -> None:
@@ -23,16 +25,18 @@ def reset_config(src_path: str, dest_path: str) -> None:
         if not os.path.exists(src_path):
             raise FileNotFoundError(f"Source file {src_path} does not exist.")
 
-        dest_dir = os.path.dirname(dest_path)
-        os.makedirs(dest_dir, exist_ok=True)
-
-        shutil.copyfile(src_path, dest_path)
-        logger.info(f"Successfully copied {src_path} to {dest_path}.")
-
-        # Seed per-app slices from the catalog's user_config_template fields.
-        # template/user-config.json intentionally has no per-app block;
-        # every bundle declares its own default slice.
-        _seed_app_slices_from_catalog(dest_path)
+        target = Path(dest_path).resolve()
+        target.parent.mkdir(parents=True, exist_ok=True)
+        fd, draft_name = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
+        os.close(fd)
+        draft = Path(draft_name)
+        try:
+            shutil.copyfile(src_path, draft)
+            _seed_app_slices_from_catalog(str(draft))
+            draft.replace(target)
+        finally:
+            draft.unlink(missing_ok=True)
+        logger.info("Successfully reset %s from %s.", dest_path, src_path)
 
     except FileNotFoundError as e:
         logger.error(f"File not found: {str(e)}")
@@ -74,7 +78,9 @@ def _seed_app_slices_from_catalog(user_config_path: str) -> None:
         )
 
         user_config = load_json_config(user_config_path)
-        app_config = load_app_config_with_overlays(m4b_config_path)
+        app_config = load_app_config_with_overlays(
+            m4b_config_path, user_config_path=user_config_path
+        )
     except (OSError, json.JSONDecodeError, ValueError) as exc:
         logger.warning("Skipping user_config_template seed: %s", exc)
         return

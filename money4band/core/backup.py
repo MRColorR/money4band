@@ -10,7 +10,9 @@ stay plaintext - no re-encryption needed.
 """
 
 import logging
+import os
 import shutil
+import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import NamedTuple
@@ -80,7 +82,15 @@ def restore_backup(backup_path: str | Path, config_path: str) -> None:
     src = Path(backup_path)
     if not src.is_file():
         raise FileNotFoundError(f"Backup file not found: {backup_path}")
-    shutil.copy2(str(src), config_path)
+    target = Path(config_path).resolve()
+    fd, temp_name = tempfile.mkstemp(dir=target.parent, suffix=".tmp")
+    os.close(fd)
+    temp_path = Path(temp_name)
+    try:
+        shutil.copy2(src, temp_path)
+        temp_path.replace(target)
+    finally:
+        temp_path.unlink(missing_ok=True)
     logger.info("Restored backup %s -> %s", src.name, config_path)
 
 

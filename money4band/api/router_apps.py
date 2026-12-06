@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import (
     ConfigPaths,
     get_app_categories,
@@ -120,20 +121,21 @@ async def list_categories(
 
 
 @router.post("/categories/{name}/toggle", response_model=CategoryToggle)
-async def toggle_category(
+def toggle_category(
     name: str,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
     """Toggle the active flag on a category."""
     from money4band.core.catalog_store import set_category_active
 
-    app_config = load_app_config()
-    categories = get_app_categories(app_config)
-    if name not in categories:
-        raise HTTPException(status_code=404, detail=f"Category '{name}' not found")
+    with config_write_lock:
+        app_config = load_app_config()
+        categories = get_app_categories(app_config)
+        if name not in categories:
+            raise HTTPException(status_code=404, detail=f"Category '{name}' not found")
 
-    new_state = not categories[name].get("active", False)
-    set_category_active(paths.m4b_config, name, new_state)
+        new_state = not categories[name].get("active", False)
+        set_category_active(paths.m4b_config, name, new_state)
     return {"category": name, "active": new_state}
 
 

@@ -1127,7 +1127,9 @@ class TestDockerErrorLeakage:
         )
         with (
             caplog.at_level("ERROR"),
-            patch("money4band.api.server._run_docker", side_effect=[listed, failed]),
+            patch(
+                "money4band.api.server._run_docker_sync", side_effect=[listed, failed]
+            ),
             patch("money4band.docker.start.check_saved_proxy_stacks"),
         ):
             resp = client.post("/api/action/honeygain/restart")

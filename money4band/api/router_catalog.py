@@ -13,6 +13,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import ConfigPaths, _cache, get_paths
 from money4band.apps import catalog_manager as cm
 from money4band.apps.catalog_manager import SOURCE_TYPES, CatalogSourceError
@@ -79,70 +80,75 @@ async def catalog_status(
 
 
 @router.post("/sources", status_code=201)
-async def add_source(
+def add_source(
     payload: SourceCreate,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
     if payload.type not in SOURCE_TYPES:
         raise HTTPException(status_code=400, detail=f"Invalid type {payload.type!r}")
-    try:
-        decl = cm.add_source(
-            paths.m4b_config,
-            name=payload.name,
-            type=payload.type,
-            url=payload.url,
-            path=payload.path,
-            default_source=payload.default_source,
-            enabled=payload.enabled,
-            cache_path=payload.cache_path,
-            timeout=payload.timeout,
-        )
-    except CatalogSourceError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    _invalidate_config_cache()
+    with config_write_lock:
+        try:
+            decl = cm.add_source(
+                paths.m4b_config,
+                name=payload.name,
+                type=payload.type,
+                url=payload.url,
+                path=payload.path,
+                default_source=payload.default_source,
+                enabled=payload.enabled,
+                cache_path=payload.cache_path,
+                timeout=payload.timeout,
+            )
+        except CatalogSourceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _invalidate_config_cache()
     return decl
 
 
 @router.delete("/sources/{name}")
-async def remove_source(
+def remove_source(
     name: str,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
-    if not cm.remove_source(paths.m4b_config, name):
-        raise HTTPException(status_code=404, detail=f"Source {name!r} not found")
-    _invalidate_config_cache()
+    with config_write_lock:
+        if not cm.remove_source(paths.m4b_config, name):
+            raise HTTPException(status_code=404, detail=f"Source {name!r} not found")
+        _invalidate_config_cache()
     return {"status": "ok"}
 
 
 @router.put("/sources/{name}/enabled")
-async def set_source_enabled(
+def set_source_enabled(
     name: str,
     payload: SourceToggle,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
-    if not cm.set_source_enabled(paths.m4b_config, name, payload.enabled):
-        raise HTTPException(status_code=404, detail=f"Source {name!r} not found")
-    _invalidate_config_cache()
+    with config_write_lock:
+        if not cm.set_source_enabled(paths.m4b_config, name, payload.enabled):
+            raise HTTPException(status_code=404, detail=f"Source {name!r} not found")
+        _invalidate_config_cache()
     return {"status": "ok", "enabled": payload.enabled}
 
 
 @router.post("/refresh")
-async def refresh_all(
+def refresh_all(
     paths: ConfigPaths = Depends(get_paths),
 ) -> list[dict[str, Any]]:
     """Force-refresh every enabled remote source."""
-    return cm.refresh_source(paths.m4b_config, None)
+    with config_write_lock:
+        return cm.refresh_source(paths.m4b_config, None)
 
 
 @router.post("/refresh/{name}")
-async def refresh_one(
+def refresh_one(
     name: str,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
-    try:
-        results = cm.refresh_source(paths.m4b_config, name)
-    except CatalogSourceError as exc:
-        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    with config_write_lock:
+        try:
+            results = cm.refresh_source(paths.m4b_config, name)
+        except CatalogSourceError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
     # refresh_source returns a list; callers asking for a single
     # source expect one entry.
     return results[0] if results else {"name": name, "status": "skipped"}
@@ -156,14 +162,15 @@ async def list_categories(
 
 
 @router.put("/categories/{name}")
-async def set_category(
+def set_category(
     name: str,
     payload: CategoryToggle,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
-    try:
-        cm.set_category(paths.m4b_config, name, payload.active)
-    except CatalogSourceError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    _invalidate_config_cache()
+    with config_write_lock:
+        try:
+            cm.set_category(paths.m4b_config, name, payload.active)
+        except CatalogSourceError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        _invalidate_config_cache()
     return {"status": "ok", "category": name, "active": payload.active}

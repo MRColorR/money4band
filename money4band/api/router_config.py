@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import logging
+from copy import deepcopy
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import (
     ConfigPaths,
     get_paths,
@@ -44,7 +46,7 @@ class ConfigUpdate(BaseModel):
 
 
 @router.put("/user", response_model=StatusOk)
-async def update_user_config(
+def update_user_config(
     payload: ConfigUpdate,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
@@ -56,30 +58,31 @@ async def update_user_config(
     """
     from money4band.core.dumper import write_json
 
-    cfg = load_user_config()
-    unknown = set(payload.data) - set(cfg)
-    if unknown:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Unknown config keys: {', '.join(sorted(unknown))}",
-        )
-
-    # Reject type changes on dict-valued keys - prevents nuking nested
-    # objects (e.g. m4b_dashboard) with a scalar and bypassing _IMMUTABLE_KEYS.
-    for key, value in payload.data.items():
-        if isinstance(cfg.get(key), dict) and not isinstance(value, dict):
+    with config_write_lock:
+        cfg = deepcopy(load_user_config())
+        unknown = set(payload.data) - set(cfg)
+        if unknown:
             raise HTTPException(
                 status_code=400,
-                detail=f"Key '{key}' must be an object, not {type(value).__name__}",
+                detail=f"Unknown config keys: {', '.join(sorted(unknown))}",
             )
 
-    _deep_merge(cfg, payload.data)
-    write_json(cfg, paths.user_config)
+        # Reject type changes on dict-valued keys - prevents nuking nested
+        # objects (e.g. m4b_dashboard) with a scalar and bypassing _IMMUTABLE_KEYS.
+        for key, value in payload.data.items():
+            if isinstance(cfg.get(key), dict) and not isinstance(value, dict):
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Key '{key}' must be an object, not {type(value).__name__}",
+                )
+
+        _deep_merge(cfg, payload.data)
+        write_json(cfg, paths.user_config)
     return {"status": "ok"}
 
 
 @router.post("/reset", response_model=StatusMessage)
-async def reset_config(
+def reset_config(
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
     """Reset user-config.json from the template."""
@@ -87,10 +90,11 @@ async def reset_config(
 
     from money4band.core.reset import reset_config
 
-    template = os.path.join(paths.base_dir, "template", "user-config.json")
-    if not os.path.isfile(template):
-        raise HTTPException(status_code=404, detail="Template not found")
-    reset_config(template, paths.user_config)
+    with config_write_lock:
+        template = os.path.join(paths.base_dir, "template", "user-config.json")
+        if not os.path.isfile(template):
+            raise HTTPException(status_code=404, detail="Template not found")
+        reset_config(template, paths.user_config)
     return {"status": "ok", "message": "Config reset to template defaults"}
 
 
@@ -144,7 +148,7 @@ class LimitUpdate(BaseModel):
 
 
 @router.put("/limits", response_model=LimitSet)
-async def set_limits(
+def set_limits(
     payload: LimitUpdate,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
@@ -152,19 +156,20 @@ async def set_limits(
     from money4band.core.dumper import write_json
     from money4band.system.detector import calculate_resource_limits, get_valid_profiles
 
-    m4b = load_m4b_config()
-    valid = get_valid_profiles(m4b)
-    if payload.profile not in valid:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid profile '{payload.profile}'. Valid: {', '.join(valid)}",
-        )
+    with config_write_lock:
+        m4b = load_m4b_config()
+        valid = get_valid_profiles(m4b)
+        if payload.profile not in valid:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid profile '{payload.profile}'. Valid: {', '.join(valid)}",
+            )
 
-    usr = load_user_config()
-    usr.setdefault("settings", {})["resource_profile"] = payload.profile
-    write_json(usr, paths.user_config)
+        usr = deepcopy(load_user_config())
+        usr.setdefault("settings", {})["resource_profile"] = payload.profile
+        write_json(usr, paths.user_config)
 
-    calculate_resource_limits(paths.user_config, m4b_config=m4b)
+        calculate_resource_limits(paths.user_config, m4b_config=m4b)
     return {"status": "ok", "profile": payload.profile}
 
 
@@ -224,7 +229,7 @@ class DashboardConfigUpdate(BaseModel):
 
 
 @router.put("/dashboard", response_model=StatusOk)
-async def update_dashboard_config(
+def update_dashboard_config(
     payload: DashboardConfigUpdate,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
@@ -237,14 +242,15 @@ async def update_dashboard_config(
             detail="Provide at least one of: enabled, port",
         )
 
-    kwargs: dict[str, Any] = {}
-    if payload.enabled is not None:
-        kwargs["enabled"] = payload.enabled
-    else:
-        cfg = load_user_config()
-        kwargs["enabled"] = cfg.get("m4b_dashboard", {}).get("enabled", True)
-    if payload.port is not None:
-        kwargs["port"] = payload.port
+    with config_write_lock:
+        kwargs: dict[str, Any] = {}
+        if payload.enabled is not None:
+            kwargs["enabled"] = payload.enabled
+        else:
+            cfg = load_user_config()
+            kwargs["enabled"] = cfg.get("m4b_dashboard", {}).get("enabled", True)
+        if payload.port is not None:
+            kwargs["port"] = payload.port
 
-    set_dashboard_state(paths.config_dir, **kwargs)
+        set_dashboard_state(paths.config_dir, **kwargs)
     return {"status": "ok"}

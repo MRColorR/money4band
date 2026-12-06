@@ -177,3 +177,23 @@ class TestBackupBoundaryConditions:
         bak = create_backup(str(cfg))
         assert bak.read_text() == ""
         assert bak.stat().st_size == 0
+
+
+def test_failed_backup_restore_preserves_original_bytes(tmp_path, monkeypatch):
+    source = tmp_path / "backup"
+    source.write_bytes(b"backup")
+    target = tmp_path / "user-config.json"
+    target.write_bytes(b"original")
+
+    def fail_copy(_source, destination):
+        from pathlib import Path
+
+        Path(destination).write_bytes(b"partial")
+        raise OSError("fixture disk error")
+
+    monkeypatch.setattr("money4band.core.backup.shutil.copy2", fail_copy)
+    with pytest.raises(OSError, match="fixture disk error"):
+        restore_backup(source, str(target))
+
+    assert target.read_bytes() == b"original"
+    assert not list(tmp_path.glob("*.tmp"))

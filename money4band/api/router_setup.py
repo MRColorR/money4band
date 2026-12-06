@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-import threading
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import ConfigPaths, get_paths
 from money4band.apps.setup_plan import SetupEdit, require_setup_credentials, setup_plan
 from money4band.core.backup import create_backup
@@ -19,7 +19,6 @@ from money4band.network.proxy_policy import (
 )
 
 router = APIRouter(prefix="/api/setup", tags=["setup"])
-_save_lock = threading.Lock()
 
 
 def _setup(
@@ -76,7 +75,7 @@ async def save_setup(
     edit = await _edit(request)
 
     def save() -> dict[str, Any]:
-        with _save_lock:
+        with config_write_lock:
             return _setup(paths, edit, save=True)
 
     try:

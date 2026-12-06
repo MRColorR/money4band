@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import asyncio
 import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import ConfigPaths, get_paths, load_m4b_config
 from money4band.api.schemas import UpdateApplied, UpdateCheck
 
@@ -43,7 +43,7 @@ class ApplyUpdate(BaseModel):
 
 
 @router.post("/apply", response_model=UpdateApplied)
-async def apply_update(
+def apply_update(
     payload: ApplyUpdate,
     request: Request,
     paths: ConfigPaths = Depends(get_paths),
@@ -60,12 +60,13 @@ async def apply_update(
 
     from money4band.updater import apply_update, check_for_update
 
-    m4b = load_m4b_config()
-    target = payload.version or check_for_update(m4b)
-    if not target:
-        raise HTTPException(status_code=400, detail="No update available")
+    with config_write_lock:
+        m4b = load_m4b_config()
+        target = payload.version or check_for_update(m4b)
+        if not target:
+            raise HTTPException(status_code=400, detail="No update available")
 
-    success = await asyncio.to_thread(apply_update, target)
+        success = apply_update(target)
     if not success:
         raise HTTPException(status_code=500, detail="Update failed")
     return {"status": "ok", "updated_to": target}

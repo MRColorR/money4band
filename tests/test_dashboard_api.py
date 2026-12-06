@@ -202,7 +202,7 @@ class TestDashboardAPI:
 
     def test_container_action_start_uses_exact_owned_id(self, client, tmp_path):
         with (
-            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch("money4band.api.server._run_docker_sync") as run,
             mock.patch("money4band.docker.start.check_saved_proxy_stacks") as check,
         ):
             run.side_effect = [
@@ -212,7 +212,7 @@ class TestDashboardAPI:
             resp = client.post("/api/action/my_container/start")
         assert resp.status_code == 200
         assert resp.json()["action"] == "start"
-        assert run.await_args_list[-1].args == ("start", MAIN_ID)
+        assert run.call_args_list[-1].args == ("start", MAIN_ID)
         check.assert_called_once_with(
             str(tmp_path / "config" / "m4b-config.json"),
             str(tmp_path / "config" / "user-config.json"),
@@ -223,7 +223,7 @@ class TestDashboardAPI:
     def test_container_action_cannot_select_unowned_container_or_id_prefix(
         self, client, target
     ):
-        with mock.patch("money4band.api.server._run_docker") as run:
+        with mock.patch("money4band.api.server._run_docker_sync") as run:
             run.return_value = _docker_result(
                 "\n".join(
                     (
@@ -234,12 +234,12 @@ class TestDashboardAPI:
             )
             resp = client.post(f"/api/action/{target}/stop")
         assert resp.status_code == 404
-        assert run.await_count == 1
+        assert run.call_count == 1
 
     @pytest.mark.parametrize("action", ["start", "restart"])
     def test_proxy_policy_refuses_container_start_and_restart(self, client, action):
         with (
-            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch("money4band.api.server._run_docker_sync") as run,
             mock.patch(
                 "money4band.docker.start.check_saved_proxy_stacks",
                 side_effect=ProxyPolicyError("bitping: unsupported exit IP"),
@@ -251,7 +251,7 @@ class TestDashboardAPI:
             response = client.post(f"/api/action/{MAIN_ID}/{action}")
         assert response.status_code == 409
         assert response.json()["detail"] == "bitping: unsupported exit IP"
-        assert run.await_count == 1
+        assert run.call_count == 1
 
     def test_restart_cannot_reuse_old_proxy_container_after_switch_to_direct(
         self, client, tmp_path
@@ -266,13 +266,13 @@ class TestDashboardAPI:
             )
         )
         with (
-            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch("money4band.api.server._run_docker_sync") as run,
             mock.patch("money4band.docker.start.check_saved_proxy_stacks"),
         ):
             run.return_value = _docker_result(docker_output)
             response = client.post(f"/api/action/{MAIN_ID}/restart")
         assert response.status_code == 409
-        assert run.await_count == 1
+        assert run.call_count == 1
 
     def test_restart_cannot_start_proxy_instance_removed_from_configuration(
         self, client, tmp_path
@@ -290,7 +290,7 @@ class TestDashboardAPI:
             "COMPOSE_PROJECT_NAME=managed_proxy", encoding="utf-8"
         )
         with (
-            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch("money4band.api.server._run_docker_sync") as run,
             mock.patch("money4band.docker.start.check_saved_proxy_stacks"),
         ):
             run.return_value = _docker_result(
@@ -298,11 +298,11 @@ class TestDashboardAPI:
             )
             response = client.post(f"/api/action/{MAIN_ID}/restart")
         assert response.status_code == 409
-        assert run.await_count == 1
+        assert run.call_count == 1
 
     def test_stop_available_even_if_the_proxy_policy_fails(self, client):
         with (
-            mock.patch("money4band.api.server._run_docker") as run,
+            mock.patch("money4band.api.server._run_docker_sync") as run,
             mock.patch(
                 "money4band.docker.start.check_saved_proxy_stacks",
                 side_effect=ProxyPolicyError("unused conflict"),
@@ -315,7 +315,7 @@ class TestDashboardAPI:
             response = client.post(f"/api/action/{MAIN_ID}/stop")
         check.assert_not_called()
         assert response.status_code == 200
-        assert run.await_args_list[-1].args == ("stop", MAIN_ID)
+        assert run.call_args_list[-1].args == ("stop", MAIN_ID)
 
     def test_container_action_invalid(self, client):
         resp = client.post("/api/action/my_container/delete")

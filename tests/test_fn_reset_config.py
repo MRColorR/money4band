@@ -127,3 +127,29 @@ class TestResetSeedsFromCatalog:
         reset_config(str(src), str(dest))
         # No m4b-config.json next to dest -> apps stays empty, no crash.
         assert json.loads(dest.read_text())["apps"] == {}
+
+
+def test_reset_keeps_existing_config_when_preparing_template_fails(
+    tmp_path, monkeypatch
+):
+    from money4band.core.reset import reset_config
+
+    original = tmp_path / "user-config.json"
+    original.write_bytes(b'{"credential":"old-token"}')
+    template = tmp_path / "template.json"
+    template.write_bytes(b'{"credential":"default"}')
+
+    def unavailable(_path):
+        raise OSError("fixture disk error")
+
+    monkeypatch.setattr(
+        "money4band.core.reset._seed_app_slices_from_catalog", unavailable
+    )
+    with pytest.raises(OSError, match="fixture disk error"):
+        reset_config(str(template), str(original))
+
+    assert original.read_bytes() == b'{"credential":"old-token"}'
+    assert sorted(path.name for path in tmp_path.iterdir()) == [
+        "template.json",
+        "user-config.json",
+    ]

@@ -10,6 +10,7 @@ import psutil
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import (
     ConfigPaths,
     get_paths,
@@ -77,21 +78,22 @@ class DnsUpdate(BaseModel):
 
 
 @router.put("/dns", response_model=DnsSet)
-async def set_dns(
+def set_dns(
     payload: DnsUpdate,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
     """Update the DNS configuration."""
     from money4band.system.info import get_dns_modes, set_dns_mode
 
-    m4b = load_m4b_config()
-    valid_modes = get_dns_modes(m4b)
-    if payload.mode not in valid_modes:
-        raise HTTPException(
-            status_code=400,
-            detail=f"Invalid mode '{payload.mode}'. Valid: {', '.join(valid_modes)}",
+    with config_write_lock:
+        m4b = load_m4b_config()
+        valid_modes = get_dns_modes(m4b)
+        if payload.mode not in valid_modes:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid mode '{payload.mode}'. Valid: {', '.join(valid_modes)}",
+            )
+        set_dns_mode(
+            paths.m4b_config, paths.user_config, payload.mode, servers=payload.servers
         )
-    set_dns_mode(
-        paths.m4b_config, paths.user_config, payload.mode, servers=payload.servers
-    )
     return {"status": "ok", "mode": payload.mode}

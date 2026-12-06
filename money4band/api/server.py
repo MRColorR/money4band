@@ -29,6 +29,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import (
     ConfigPaths,
     configure_paths,
@@ -471,21 +472,30 @@ def _compose_projects(paths: ConfigPaths) -> dict[str, Path]:
     return projects
 
 
+_CONTAINER_QUERY = (
+    "ps",
+    "-a",
+    "--no-trunc",
+    "--filter",
+    f"label={_PROJECT_LABEL}",
+    "--format",
+    _CONTAINER_FORMAT,
+)
+
+
 async def _scoped_containers(
     projects: dict[str, Path],
 ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, str]]]:
-    result = await _run_docker(
-        "ps",
-        "-a",
-        "--no-trunc",
-        "--filter",
-        f"label={_PROJECT_LABEL}",
-        "--format",
-        _CONTAINER_FORMAT,
-    )
+    result = await _run_docker(*_CONTAINER_QUERY)
+    return result, _parse_scoped_containers(result, projects)
+
+
+def _parse_scoped_containers(
+    result: subprocess.CompletedProcess[str], projects: dict[str, Path]
+) -> list[dict[str, str]]:
     containers: list[dict[str, str]] = []
     if result.returncode:
-        return result, containers
+        return containers
 
     for line in result.stdout.splitlines():
         items = line.split("\t")
@@ -516,7 +526,7 @@ async def _scoped_containers(
     routes[main] = f"Proxy {len(instances) + 1}" if main_uses_proxy else "Direct"
     for item in containers:
         item["route"] = routes[item["project"]]
-    return result, containers
+    return containers
 
 
 @app.get("/api/status")
@@ -609,7 +619,7 @@ async def get_stats() -> list[dict[str, Any]]:
 
 
 @app.post("/api/action/{container}/{action}")
-async def container_action(container: str, action: str) -> dict[str, str]:
+def container_action(container: str, action: str) -> dict[str, str]:
     """Start, stop, or restart a specific container."""
     if action not in _ALLOWED_ACTIONS:
         raise HTTPException(status_code=400, detail=f"Invalid action '{action}'")
@@ -617,10 +627,16 @@ async def container_action(container: str, action: str) -> dict[str, str]:
     if not re.fullmatch(r"[a-zA-Z0-9._-]+", container):
         raise HTTPException(status_code=400, detail="Invalid container name")
 
+    with config_write_lock:
+        return _container_action(container, action)
+
+
+def _container_action(container: str, action: str) -> dict[str, str]:
     paths = get_paths()
     projects = _compose_projects(paths)
     try:
-        result, containers = await _scoped_containers(projects)
+        result = _run_docker_sync(*_CONTAINER_QUERY)
+        containers = _parse_scoped_containers(result, projects)
     except (OSError, subprocess.SubprocessError) as exc:
         raise HTTPException(status_code=503, detail="Docker is not reachable") from exc
     if result.returncode:
@@ -642,8 +658,7 @@ async def container_action(container: str, action: str) -> dict[str, str]:
                 raise ProxyPolicyError(
                     f"{target['service']} is retired. Stop or remove its old deployment."
                 )
-            await asyncio.to_thread(
-                check_saved_proxy_stacks,
+            check_saved_proxy_stacks(
                 paths.app_config,
                 paths.user_config,
                 base_dir=paths.base_dir or str(install_dir()),
@@ -683,7 +698,7 @@ async def container_action(container: str, action: str) -> dict[str, str]:
                 detail="Could not verify the saved stack. Check the configuration before starting.",
             ) from exc
 
-    result = await _run_docker(action, target["id"])
+    result = _run_docker_sync(action, target["id"])
     if result.returncode != 0:
         logger.error(
             "Docker %s %s failed: %s", action, container, result.stderr.strip()

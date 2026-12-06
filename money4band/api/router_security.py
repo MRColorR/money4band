@@ -8,6 +8,7 @@ from typing import Any
 
 from fastapi import APIRouter, Depends
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import ConfigPaths, get_paths, load_app_config
 from money4band.api.schemas import (
     ApiKeyInfo,
@@ -68,13 +69,14 @@ async def scan_image(
 
 
 @router.get("/key", response_model=ApiKeyInfo)
-async def get_api_key_info(
+def get_api_key_info(
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, object]:
     """Return a masked preview of the current API key."""
     from money4band.api.server import ensure_api_key
 
-    key = ensure_api_key(paths.config_dir)
+    with config_write_lock:
+        key = ensure_api_key(paths.config_dir)
     if key:
         preview = "*" * max(0, len(key) - 8) + key[-8:]
         return {"key_preview": preview, "has_key": True}
@@ -82,13 +84,14 @@ async def get_api_key_info(
 
 
 @router.post("/key/regenerate", response_model=ApiKeyRegenerated)
-async def regenerate_key(
+def regenerate_key(
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
     """Regenerate the dashboard API key.  The new key is shown once."""
     from money4band.api.server import regenerate_api_key
 
-    new_key = regenerate_api_key(paths.config_dir)
+    with config_write_lock:
+        new_key = regenerate_api_key(paths.config_dir)
     if not new_key:
         from fastapi import HTTPException
 

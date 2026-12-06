@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
+from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import ConfigPaths, get_paths
 from money4band.apps.setup_import import (
     IMPORT_FORMATS,
@@ -68,14 +69,18 @@ async def save_import(
     request: Request, paths: ConfigPaths = Depends(get_paths)
 ) -> dict:
     payload = await _payload(request)
+
+    def save():
+        with config_write_lock:
+            return apply_setup_import(
+                payload.source,
+                payload.content,
+                paths.user_config,
+                paths.app_config,
+            )
+
     try:
-        plan = await run_in_threadpool(
-            apply_setup_import,
-            payload.source,
-            payload.content,
-            paths.user_config,
-            paths.app_config,
-        )
+        plan = await run_in_threadpool(save)
     except SetupImportError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     except ProxyPolicyError as exc:
