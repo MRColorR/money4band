@@ -27,10 +27,14 @@ dependencies = [
 m4b = "main:main"
 
 [tool.hatch.build.targets.wheel]
-packages = ["money4band", "main.py"]
-
-[tool.hatch.build.targets.wheel.force-include]
-"money4band/resources" = "money4band/resources"
+only-include = [
+    "money4band",
+    "main.py",
+    "config/catalog",
+    "config/m4b-config.json",
+    "config/weights.json",
+    "template/user-config.json",
+]
 
 [dependency-groups]
 dev = [
