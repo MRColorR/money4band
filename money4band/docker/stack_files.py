@@ -88,6 +88,9 @@ def prepare_stack_files(
                 if len(urls) > 1
                 else []
             )
+        instructions = sorted(staging.rglob("claim_instructions_*.txt"))
         _publish(staging, base, Path(scratch) / "backup")
+        for path in instructions:
+            print(f"Setup instructions saved: {base / path.relative_to(staging)}")
     if current is not None:
         proxies["instance_projects"] = current

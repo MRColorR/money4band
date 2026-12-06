@@ -5,13 +5,30 @@
         "container_name": "${DEVICE_NAME}_urnetwork",
         "hostname": "${DEVICE_NAME}_urnetwork",
         "image": "bringyour/community-provider:g4-latest",
-        "command": "provide",
+        "entrypoint": [
+            "/bin/sh",
+            "-ec",
+            "state=\"$$HOME/.urnetwork\"; if [ ! -d \"$$state\" ]; then mkdir -p \"$$HOME\"; stage=$$(mktemp -d \"$$HOME/.migration.XXXXXX\"); trap 'rm -rf -- \"$$stage\"' EXIT; cp -R /mnt/urnetwork-legacy/. \"$$stage/\"; chmod -R go-rwx \"$$stage\"; chmod 700 \"$$stage\"; mv -T \"$$stage\" \"$$state\"; fi; exec /usr/local/sbin/bringyour-provider \"$$@\"",
+            "--"
+        ],
+        "command": ["provide"],
+        "environment": ["HOME=/root/.urnetwork/m4b"],
         "labels": [
             "com.centurylinklabs.watchtower.enable=true",
             "com.centurylinklabs.watchtower.scope=${M4B_WATCHTOWER_SCOPE}"
         ],
         "volumes": [
-            ".data/.urnetwork:/root/.urnetwork"
+            {
+                "type": "volume",
+                "source": "urnetwork-state",
+                "target": "/root/.urnetwork"
+            },
+            {
+                "type": "bind",
+                "source": "./.data/.urnetwork",
+                "target": "/mnt/urnetwork-legacy",
+                "read_only": true
+            }
         ],
         "restart": "always",
         "cpus": "${APP_CPU_LIMIT_MEDIUM}",
@@ -26,8 +43,9 @@
         },
         "healthcheck": {
             "test": [
-                "CMD-SHELL",
-                "pgrep -f community || exit 1"
+                "CMD",
+                "/usr/local/sbin/bringyour-provider",
+                "status"
             ],
             "interval": "120s",
             "timeout": "10s",
@@ -41,7 +59,7 @@
     },
     "flags": {
         "manual": {
-            "instructions": "Run the URnetwork Docker auth command in the Money4Band app-management guide before starting this app. Authenticate using the same .data/.urnetwork directory mounted by its provider container."
+            "instructions": "1. Start the stack once to create the URnetwork container and its state volume. The sign-in message is expected on first start.\n2. Open https://ur.io/app and create an auth code.\n3. Run this command in PowerShell or a POSIX shell and paste the code when prompted. Use the name of the URnetwork container in each command. The setup command reuses its network and state.\n   docker run --rm -it --network \"$(docker inspect --format '{{.HostConfig.NetworkMode}}' \"{container}\")\" --volumes-from \"{container}\" -e HOME=/root/.urnetwork/m4b bringyour/community-provider:g4-latest setup --no-service\n4. Restart the provider and check its sign-in and connection status.\n   docker restart \"{container}\"\n   docker exec \"{container}\" /usr/local/sbin/bringyour-provider status"
         }
     },
     "install_limit": -1,

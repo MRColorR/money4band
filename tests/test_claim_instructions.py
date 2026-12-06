@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import subprocess
+from pathlib import Path
 
 from money4band.apps.claim_instructions import (
     refresh_claim_keys,
     write_claim_instructions,
 )
+from money4band.core.loader import load_json_config
 
 
 def _catalog():
@@ -129,3 +131,37 @@ def test_device_key_can_arrive_after_first_log_read(tmp_path, monkeypatch):
     )
     refresh_claim_keys(tmp_path)
     assert f"Device Key: {key}" in paths[0].read_text()
+
+
+def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(tmp_path):
+    root = Path(__file__).resolve().parents[1]
+    entry = load_json_config(str(root / "config/catalog/supported/URNETWORK.json"))
+    service = entry["compose_config"]
+    assert {
+        "type": "volume",
+        "source": "urnetwork-state",
+        "target": "/root/.urnetwork",
+    } in service["volumes"]
+    assert next(mount for mount in service["volumes"] if mount["type"] == "bind")[
+        "read_only"
+    ]
+    assert service["healthcheck"]["test"] == [
+        "CMD",
+        "/usr/local/sbin/bringyour-provider",
+        "status",
+    ]
+    catalog = {"supported": {"active": True, "entries": [entry]}}
+    for device in ("direct", "proxy-1"):
+        folder = tmp_path / device
+        folder.mkdir()
+        paths = write_claim_instructions(
+            catalog,
+            {"device_info": {"device_name": device}},
+            folder,
+            {"urnetwork": service},
+        )
+        text = paths[0].read_text(encoding="utf-8")
+        assert f'--volumes-from "{device}_urnetwork"' in text
+        assert "setup --no-service" in text
+        assert f'docker restart "{device}_urnetwork"' in text
+        assert "{container}" not in text

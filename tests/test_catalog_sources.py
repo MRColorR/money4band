@@ -647,3 +647,51 @@ def test_frozen_builtin_refreshes_policy_and_earnings_without_touching_local_cat
         assert alpha["app_details"]["ip_policy"]["local_note"] == "keep"
     assert alpha["app_details"]["earnings"]["min_payout"] == "$5"
     assert installed.read_bytes() == local_bytes
+
+
+@pytest.mark.parametrize("custom", [False, True])
+def test_frozen_urnetwork_upgrades_only_the_legacy_builtin_mount(
+    config_with_bundles, tmp_path, monkeypatch, custom
+):
+    shipped_path = (
+        Path(__file__).resolve().parents[1] / "config/catalog/supported/URNETWORK.json"
+    )
+    shipped = json.loads(shipped_path.read_text(encoding="utf-8"))
+    compose = {
+        "image": shipped["compose_config"]["image"],
+        "volumes": [".data/.urnetwork:/root/.urnetwork"],
+        "command": "provide",
+        "mem_limit": "32m",
+        "healthcheck": {
+            "test": ["CMD-SHELL", "pgrep -f community || exit 1"],
+            "interval": "30s",
+        },
+    }
+    if custom:
+        compose["entrypoint"] = ["custom-provider"]
+    installed = write_entry(
+        {"name": "URNETWORK", "compose_config": compose},
+        config_with_bundles,
+        "supported",
+    )
+    before = installed.read_bytes()
+    bundle = tmp_path / "bundle"
+    write_entry(shipped, bundle / "config/m4b-config.json", "supported")
+    monkeypatch.setattr(sys, "_MEIPASS", str(bundle), raising=False)
+
+    updated = LocalSource(path="catalog", name="builtin").load(config_with_bundles)[
+        "supported"
+    ]
+    app = next(entry for entry in updated if entry["name"] == "URNETWORK")
+    if custom:
+        assert app["compose_config"] == compose
+    else:
+        assert app["compose_config"]["volumes"] == shipped["compose_config"]["volumes"]
+        assert app["compose_config"]["mem_limit"] == "32m"
+        assert app["compose_config"]["healthcheck"]["interval"] == "30s"
+        assert (
+            app["compose_config"]["healthcheck"]["test"]
+            == shipped["compose_config"]["healthcheck"]["test"]
+        )
+        assert "setup --no-service" in app["flags"]["manual"]["instructions"]
+    assert installed.read_bytes() == before

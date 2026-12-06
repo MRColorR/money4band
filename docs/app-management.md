@@ -96,18 +96,16 @@ its own device ID and persists it in its data directory. Keep
 `.data/.antgain` when recreating the service.
 [AntGain Docker instructions](https://hub.docker.com/r/pinors/antgain-cli)
 
-URnetwork requires a one-time Docker authorization for each provider state
-directory. From the stack directory, create `.data/.urnetwork` if needed and
-run the following command before starting the stack.
+URnetwork needs a one-time sign-in for each Docker provider. Start the stack
+once, then use the commands in the generated `claim_instructions_urnetwork.txt`
+file for that container. Open the URnetwork app for an auth code and complete
+the provider setup, including any payout prompts. Restart only the URnetwork
+container and check its status using the commands in the file.
 
-```sh
-docker run --rm -it -v "./.data/.urnetwork:/root/.urnetwork" bringyour/community-provider:g4-latest auth
-```
-
-The provider reads the authorization from that mount on later starts.
-For binary installations upgraded in place from 5.0.0, update
-`config/catalog/supported/URNETWORK.json` with the bundle from the new
-release's source ZIP before regenerating.
+Each Compose project has its own persistent Docker volume. After regeneration
+and recreation of the provider, the first start copies any earlier
+`.data/.urnetwork` state into the volume. The original bind directory stays
+available for rollback. New or previously unsigned devices still need sign-in.
 [URnetwork container instructions](https://hub.docker.com/r/bringyour/community-provider)
 
 URnetwork also documents a SOCKS5 mode in the provider itself. Money4Band

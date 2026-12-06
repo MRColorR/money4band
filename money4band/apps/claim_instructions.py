@@ -62,7 +62,10 @@ def write_claim_instructions(
                     uuid = uuid[len(prefix) :]
                 lines.extend([f"{claim_base}{uuid}", ""])
             if instructions:
-                lines.append(str(instructions))
+                text = str(instructions)
+                if re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]*", container):
+                    text = text.replace("{container}", container)
+                lines.append(text)
             if manual.get("device_key_from_logs"):
                 lines.extend(["", f"Device Key logs: docker logs {container}"])
             path = Path(directory) / f"claim_instructions_{name}.txt"
@@ -72,7 +75,6 @@ def write_claim_instructions(
                 logger.warning("Cannot save setup instructions to %s: %s", path, exc)
                 continue
             written.append(path)
-            print(f"Setup instructions saved: {path}")
     return written
 
 

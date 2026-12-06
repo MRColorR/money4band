@@ -156,14 +156,18 @@ class LocalSource(CatalogSource):
             # original catalog on disk. Apply its bundled retirements on read.
             bundle_catalog = Path(bundle_dir) / "config" / "catalog"
             reviewed = {
-                entry["name"].upper(): entry.get("app_details", {})
+                entry["name"].upper(): entry
                 for category in CATEGORIES
                 for entry in read_entries_dir(bundle_catalog, category)
                 if isinstance(entry.get("name"), str)
             }
             for category in CATEGORIES:
                 for entry in entries[category]:
-                    bundled = reviewed.get(str(entry.get("name", "")).upper(), {})
+                    name = str(entry.get("name", "")).upper()
+                    shipped = reviewed.get(name, {})
+                    if name == "URNETWORK" and shipped:
+                        _upgrade_urnetwork_mount(entry, shipped)
+                    bundled = shipped.get("app_details", {})
                     if not bundled or not isinstance(bundled, dict):
                         continue
                     details = entry.get("app_details")
@@ -212,6 +216,28 @@ class LocalSource(CatalogSource):
         if not root.is_dir():
             return []
         return read_addons_dir(root)
+
+
+def _upgrade_urnetwork_mount(entry: dict[str, Any], shipped: dict[str, Any]) -> None:
+    """Upgrade the old built-in bind while preserving custom provider launches."""
+    compose = entry.get("compose_config") or {}
+    replacement = shipped.get("compose_config") or {}
+    if (
+        compose.get("volumes") != [".data/.urnetwork:/root/.urnetwork"]
+        or compose.get("image") != replacement.get("image")
+        or compose.get("command") != "provide"
+        or "entrypoint" in compose
+        or "environment" in compose
+        or "entrypoint" not in replacement
+    ):
+        return
+    for key in ("entrypoint", "command", "environment", "volumes"):
+        compose[key] = replacement[key]
+    healthcheck = compose.setdefault("healthcheck", {})
+    if healthcheck.get("test") in (None, ["CMD-SHELL", "pgrep -f community || exit 1"]):
+        healthcheck["test"] = replacement["healthcheck"]["test"]
+    manual = entry.setdefault("flags", {}).setdefault("manual", {})
+    manual["instructions"] = shipped["flags"]["manual"]["instructions"]
 
 
 class RemoteSource(CatalogSource):
