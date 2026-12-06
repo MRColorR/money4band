@@ -22,18 +22,6 @@ class StackStatus(StatusMessage):
     warnings: list[str] = Field(default_factory=list)
 
 
-def _active_profiles() -> tuple[str, ...]:
-    """Resolve the compose profiles for the current config.
-
-    Every generated service is profile-gated, so starting without the
-    resolved profile set would start nothing at all.
-    """
-    from money4band.api._deps import load_app_config, load_user_config
-    from money4band.docker.helper import get_active_profiles
-
-    return tuple(get_active_profiles(load_user_config(), load_app_config()))
-
-
 def _regenerate_stack_files(paths: ConfigPaths) -> list[str]:
     """Rebuild docker-compose.yaml and .env from the current config.
 
@@ -87,13 +75,15 @@ def _stack_args(paths: ConfigPaths) -> dict[str, Any]:
 
 
 def _start_args(paths: ConfigPaths) -> dict[str, Any]:
+    from money4band.api._deps import load_app_config
     from money4band.core.loader import load_json_config
+    from money4band.docker.helper import get_active_profiles
 
     config = load_json_config(paths.user_config)
     return {
         **_stack_args(paths),
         "main_env_file": str(Path(paths.base_dir) / ".env"),
-        "profiles": _active_profiles(),
+        "profiles": tuple(get_active_profiles(config, load_app_config(paths))),
         "instance_projects": config.get("proxies", {}).get("instance_projects"),
     }
 

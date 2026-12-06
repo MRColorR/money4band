@@ -105,30 +105,14 @@ def load_m4b_config() -> dict:
     return _cache.load(_paths.m4b_config)
 
 
-def load_app_config() -> dict:
-    """Return the aggregated catalog dict (cached by m4b-config mtime).
-
-    The envelope lives under ``m4b-config.json -> catalog``; this helper
-    returns the aggregated shape
-    (``{supported: {active, entries: [...]}, ...}``) via
-    :func:`load_app_config_with_overlays`.
-    """
+def load_app_config(paths: ConfigPaths | None = None) -> dict:
+    """Resolve the catalog from the current source entries and user overrides."""
     from money4band.core.loader import load_app_config_with_overlays
 
-    path = _paths.m4b_config
-    cache_key = f"app::{path}"
-    entry = _cache._entries.get(cache_key)  # noqa: SLF001
-    try:
-        current_mtime = os.path.getmtime(path)
-    except OSError:
-        return load_app_config_with_overlays(path)
-    if entry is not None and entry.mtime == current_mtime:
-        return entry.data
-    data = load_app_config_with_overlays(path)
-    _cache._entries[cache_key] = _CacheEntry(  # noqa: SLF001
-        data=data, mtime=current_mtime
+    paths = paths or _paths
+    return load_app_config_with_overlays(
+        paths.m4b_config, user_config_path=paths.user_config
     )
-    return data
 
 
 def load_user_config() -> dict:
