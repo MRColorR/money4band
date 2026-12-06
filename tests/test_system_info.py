@@ -99,6 +99,44 @@ _USER_CONFIG = {
 }
 
 
+def test_system_info_uses_the_effective_catalog_for_counts(
+    tmp_path, monkeypatch, capsys
+):
+    from money4band.system.info import main
+
+    project = tmp_path / "m4b-config.json"
+    project.write_text(json.dumps(_M4B_CONFIG), encoding="utf-8")
+    user = tmp_path / "custom.json"
+    settings = copy.deepcopy(_USER_CONFIG)
+    settings["apps"].update(
+        {"retired": {"enabled": True}, "removed": {"enabled": True}}
+    )
+    user.write_text(json.dumps(settings), encoding="utf-8")
+    catalog = copy.deepcopy(_APP_CONFIG)
+    catalog["supported"]["entries"].append(
+        {"name": "RETIRED", "app_details": {"status": "retired"}}
+    )
+    calls = []
+
+    def effective(path, user_config_path=None):
+        calls.append((path, user_config_path))
+        return catalog
+
+    monkeypatch.setattr(
+        "money4band.core.loader.load_app_config_with_overlays", effective
+    )
+    monkeypatch.setattr("money4band.system.info.check_for_update", lambda *_: None)
+    monkeypatch.setattr("money4band.system.info.shutil.which", lambda *_: None)
+    monkeypatch.setattr("money4band.system.info.cls", lambda: None)
+    monkeypatch.setattr("builtins.input", lambda *_: "b")
+    main(str(project), str(project), str(user))
+
+    output = capsys.readouterr().out
+    assert calls == [(str(project), str(user))]
+    assert "1/1" in output and "Active:" in output and "testapp" in output
+    assert "retired, removed" in output
+
+
 # ---------------------------------------------------------------------------
 # DNS config read/write
 # ---------------------------------------------------------------------------
@@ -691,11 +729,12 @@ class TestDnsInteractive:
 
 
 class TestSystemInfoMain:
+    @patch("money4band.system.info.resolve_catalog_config")
     @patch("money4band.system.info.dns_interactive")
     @patch("money4band.system.info.show_system_info")
     @patch("money4band.system.info.load_json_config")
     @patch("money4band.system.info.cls")
-    def test_d_choice_opens_dns(self, _cls, mock_load, mock_show, mock_dns):
+    def test_d_choice_opens_dns(self, _cls, mock_load, mock_show, mock_dns, _catalog):
         """Selecting 'd' should invoke dns_interactive, then 'b' exits."""
         from money4band.system.info import main
 
@@ -704,10 +743,11 @@ class TestSystemInfoMain:
             main("app.json", "m4b.json", "user.json")
         mock_dns.assert_called_once_with("m4b.json", "user.json")
 
+    @patch("money4band.system.info.resolve_catalog_config")
     @patch("money4band.system.info.show_system_info")
     @patch("money4band.system.info.load_json_config")
     @patch("money4band.system.info.cls")
-    def test_b_choice_returns(self, _cls, mock_load, mock_show):
+    def test_b_choice_returns(self, _cls, mock_load, mock_show, _catalog):
         """Selecting 'b' should exit the menu loop."""
         from money4band.system.info import main
 

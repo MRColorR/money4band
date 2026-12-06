@@ -1204,7 +1204,7 @@ def _cmd_info(args: argparse.Namespace) -> None:
     just_fix_windows_console()
 
     m4b_config = loader.load_json_config(m4b_config_path)
-    app_config = loader.load_app_config_with_overlays(apps_config_path)
+    app_config = loader.resolve_catalog_config(apps_config_path, user_config_path)
     user_config = loader.load_json_config(user_config_path)
 
     # Refresh detected OS/arch before displaying: the template ships

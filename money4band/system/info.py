@@ -10,7 +10,12 @@ from typing import Any
 from colorama import Fore, Style, just_fix_windows_console
 
 from money4band.core.dumper import write_json
-from money4band.core.loader import load_json_config
+from money4band.core.loader import (
+    get_active_app_categories,
+    get_category_entries,
+    load_json_config,
+    resolve_catalog_config,
+)
 from money4band.system import detector
 from money4band.ui.cls import cls
 from money4band.updater import check_for_update
@@ -230,15 +235,18 @@ def show_system_info(
 
     # ---- Apps ----
     apps_cfg = user_config.get("apps", {})
-    enabled_apps = [
+    available_apps = {
+        entry["name"].lower()
+        for category in get_active_app_categories(app_config)
+        for entry in get_category_entries(app_config, category, runnable_only=True)
+    }
+    configured_apps = [
         name
         for name, cfg in apps_cfg.items()
         if isinstance(cfg, dict) and cfg.get("enabled", False)
     ]
-    total_supported = 0
-    for _cat_key, cat in app_config.items():
-        if isinstance(cat, dict) and cat.get("active", False):
-            total_supported += len(cat.get("entries", []))
+    enabled_apps = [name for name in configured_apps if name in available_apps]
+    unavailable_apps = [name for name in configured_apps if name not in available_apps]
 
     # ---- Proxy ----
     proxy = user_config.get("proxies", {})
@@ -320,9 +328,11 @@ def show_system_info(
         print(f"  {'Servers:':<{w}} (host default)")
 
     print(f"\n{Fore.CYAN}Apps & Services{Style.RESET_ALL}")
-    print(f"  {'Enabled apps:':<{w}} {len(enabled_apps)}/{total_supported}")
+    print(f"  {'Enabled apps:':<{w}} {len(enabled_apps)}/{len(available_apps)}")
     if enabled_apps:
         print(f"  {'Active:':<{w}} {', '.join(enabled_apps)}")
+    if unavailable_apps:
+        print(f"  {'Saved, unavailable:':<{w}} {', '.join(unavailable_apps)}")
     print(f"  {'Proxy:':<{w}} {'enabled' if proxy_enabled else 'disabled'}")
     print(f"  {'Watchtower:':<{w}} {'enabled' if wt_enabled else 'disabled'}")
     print(f"  {'Dashboard:':<{w}} {'enabled' if dash_enabled else 'disabled'}")
@@ -388,7 +398,7 @@ def main(
     while True:
         cls()
         m4b_config = load_json_config(m4b_config_path)
-        app_config = load_json_config(app_config_path)
+        app_config = resolve_catalog_config(app_config_path, user_config_path)
         user_config = load_json_config(user_config_path)
 
         show_system_info(m4b_config, app_config, user_config)
