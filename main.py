@@ -2162,7 +2162,7 @@ def _handle_dashboard_auto_start(args: argparse.Namespace) -> None:
 
 def _mutates_installation(args: argparse.Namespace) -> bool:
     if args.command == "import-setup":
-        return args.apply
+        return bool(args.apply)
     if args.command == "catalog":
         return args.catalog_action in {
             "add",
@@ -2177,7 +2177,7 @@ def _mutates_installation(args: argparse.Namespace) -> bool:
     if args.command == "config":
         return args.config_action in {"edit", "migrate-data-dir"}
     if args.command == "dns":
-        return args.dns_action == "set"
+        return bool(args.dns_action == "set")
     if args.command == "profile":
         return args.profile_action in {"create", "switch", "delete"}
     return args.command in {

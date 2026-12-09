@@ -242,9 +242,10 @@ def _choose_connection(
                 step += 1
         else:
             default = "h"
-            if saved.get("enabled"):
+            saved_filter = saved.get("app_filter")
+            if saved.get("enabled") and isinstance(saved_filter, str):
                 default = {"verified": "v", "include_restricted": "i"}.get(
-                    saved.get("app_filter"), "h"
+                    saved_filter, "h"
                 )
             option = (
                 input(

@@ -80,7 +80,10 @@ def _assert_stopped(projects: list[str]) -> None:
 
 
 def _inspect_volume(name: str) -> dict:
-    return json.loads(_docker("volume", "inspect", "--format", "{{json .}}", name))
+    volume: dict = json.loads(
+        _docker("volume", "inspect", "--format", "{{json .}}", name)
+    )
+    return volume
 
 
 def _volumes(projects: list[str]) -> list[dict[str, str]]:

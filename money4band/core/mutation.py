@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import errno
-import os
+import sys
 from _thread import RLock
 from collections.abc import Iterator
 from contextlib import contextmanager
@@ -22,7 +22,7 @@ class InstallationBusyError(OSError):
 
 def _lock_file(file_descriptor: int) -> None:
     try:
-        if os.name == "nt":
+        if sys.platform == "win32":
             import msvcrt
 
             msvcrt.locking(file_descriptor, msvcrt.LK_NBLCK, 1)

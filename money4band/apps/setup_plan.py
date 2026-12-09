@@ -66,6 +66,7 @@ def setup_plan(
         proxies["app_filter"] = edit.filter
     app_filter = proxies.get("app_filter", "all")
     exit_type = proxies.get("exit_ip_type", "mixed")
+    urls: list[Any]
     if edit.proxy_urls is not None:
         urls = list(
             dict.fromkeys(url.get_secret_value().strip() for url in edit.proxy_urls)

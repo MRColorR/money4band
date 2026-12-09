@@ -14,6 +14,7 @@ from money4band.apps.setup_import import (
     IMPORT_FORMATS,
     MAX_IMPORT_CHARS,
     SetupImportError,
+    SetupImportPlan,
     apply_setup_import,
     preview_setup_import,
 )
@@ -70,7 +71,7 @@ async def save_import(
 ) -> dict:
     payload = await _payload(request)
 
-    def save():
+    def save() -> SetupImportPlan:
         with config_write_lock(paths.user_config):
             return apply_setup_import(
                 payload.source,
