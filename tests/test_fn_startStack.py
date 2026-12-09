@@ -194,6 +194,30 @@ class TestStartStack:
 
 
 class TestStartAllStacks:
+    def test_linux_root_starts_without_docker_group_setup(self, tmp_path):
+        env_file = tmp_path / ".env"
+        env_file.write_text("DEVICE_NAME=test\n")
+        with (
+            patch("money4band.docker.start.platform.system", return_value="Linux"),
+            patch("money4band.docker.start.is_user_root", return_value=True),
+            patch(
+                "money4band.docker.start.is_user_in_docker_group", return_value=False
+            ),
+            patch(
+                "money4band.docker.start.create_docker_group_if_needed"
+            ) as group_setup,
+            patch("money4band.docker.start.start_stack", return_value=True) as start,
+            patch("money4band.docker.start.generate_container_url_list"),
+            patch("subprocess.run", return_value=MagicMock(stdout="", returncode=0)),
+        ):
+            assert start_all_stacks(
+                main_env_file=str(env_file),
+                instances_dir=str(tmp_path / "instances"),
+                skip_questions=True,
+            )
+        start.assert_called_once()
+        group_setup.assert_not_called()
+
     @patch("money4band.docker.start.generate_container_url_list")
     @patch("money4band.docker.start.start_stack", return_value=True)
     @patch("money4band.docker.start.is_user_in_docker_group", return_value=True)

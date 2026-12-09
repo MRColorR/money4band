@@ -126,6 +126,21 @@ class TestStopStack:
 
 
 class TestStopAllStacks:
+    def test_linux_root_stops_without_docker_group_setup(self):
+        with (
+            patch("money4band.docker.stop.platform.system", return_value="Linux"),
+            patch("money4band.docker.stop.is_user_root", return_value=True),
+            patch("money4band.docker.stop.is_user_in_docker_group", return_value=False),
+            patch(
+                "money4band.docker.stop.create_docker_group_if_needed"
+            ) as group_setup,
+            patch("money4band.docker.stop.stop_stack", return_value=True) as stop,
+            patch("money4band.docker.stop.stop_proxy_instances", return_value=True),
+        ):
+            assert stop_all_stacks(skip_questions=True)
+        stop.assert_called_once()
+        group_setup.assert_not_called()
+
     @patch("money4band.docker.stop.stop_stack", return_value=True)
     @patch("money4band.docker.stop.is_user_in_docker_group", return_value=True)
     @patch("builtins.input", return_value="")

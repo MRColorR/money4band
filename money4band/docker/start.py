@@ -264,7 +264,11 @@ def start_all_stacks(
         pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
         return True
 
-    if platform.system().lower() == "linux" and not is_user_in_docker_group():
+    if (
+        platform.system().lower() == "linux"
+        and not is_user_root()
+        and not is_user_in_docker_group()
+    ):
         create_docker_group_if_needed()
 
     # If force_clean is True, stop all containers first
