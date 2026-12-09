@@ -59,7 +59,7 @@
     },
     "flags": {
         "manual": {
-            "instructions": "1. Start the stack once to create the URnetwork container and its state volume. The sign-in message is expected on first start.\n2. Open https://ur.io/app and create an auth code.\n3. Run this command in PowerShell or a POSIX shell and paste the code when prompted. Use the name of the URnetwork container in each command. The setup command reuses its network and state.\n   docker run --rm -it --network \"$(docker inspect --format '{{.HostConfig.NetworkMode}}' \"{container}\")\" --volumes-from \"{container}\" -e HOME=/root/.urnetwork/m4b bringyour/community-provider:g4-latest setup --no-service\n4. Restart the provider and check its sign-in and connection status.\n   docker restart \"{container}\"\n   docker exec \"{container}\" /usr/local/sbin/bringyour-provider status"
+            "instructions": "1. Start the stack once to create the URnetwork container and its state volume. The sign-in message is expected on first start.\n2. Sign in at https://ur.io/app/account/settings and choose Account tools > Create auth code.\n3. Run this command in PowerShell or a POSIX shell and paste the code when prompted. Use the name of the URnetwork container in each command. The setup command reuses its network and state.\n   docker run --rm -it --network \"$(docker inspect --format '{{.HostConfig.NetworkMode}}' \"{container}\")\" --volumes-from \"{container}\" -e HOME=/root/.urnetwork/m4b bringyour/community-provider:g4-latest setup --no-service\n4. Restart the provider and check its sign-in and connection status.\n   docker restart \"{container}\"\n   docker exec \"{container}\" /usr/local/sbin/bringyour-provider status"
         }
     },
     "install_limit": -1,

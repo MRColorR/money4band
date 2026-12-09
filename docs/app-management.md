@@ -98,9 +98,11 @@ its own device ID and persists it in its data directory. Keep
 
 URnetwork needs a one-time sign-in for each Docker provider. Start the stack
 once, then use the commands in the generated `claim_instructions_urnetwork.txt`
-file for that container. Open the URnetwork app for an auth code and complete
-the provider setup, including any payout prompts. Restart only the URnetwork
-container and check its status using the commands in the file.
+file for that container. In the URnetwork web app, sign in and open
+**Account → Settings → Account tools → Create auth code**. Enter the code in
+the local provider setup prompt and complete any payout prompts. Restart only
+the URnetwork container and check its status using the commands in the file.
+[URnetwork Account Settings](https://ur.io/app/account/settings)
 
 Each Compose project has its own persistent Docker volume. After regeneration
 and recreation of the provider, the first start copies any earlier

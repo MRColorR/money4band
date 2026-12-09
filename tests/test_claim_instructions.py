@@ -161,6 +161,8 @@ def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(tmp_
             {"urnetwork": service},
         )
         text = paths[0].read_text(encoding="utf-8")
+        assert "https://ur.io/app/account/settings" in text
+        assert "Account tools > Create auth code" in text
         assert f'--volumes-from "{device}_urnetwork"' in text
         assert "setup --no-service" in text
         assert f'docker restart "{device}_urnetwork"' in text
