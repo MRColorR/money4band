@@ -330,6 +330,27 @@ Restore from a previous backup.
 m4b restore
 ```
 
+### Move an installation
+
+1. Stop the source stack with `m4b stack stop` and close its dashboard.
+2. From the source installation, run `m4b backup --portable PATH/money4band.zip`.
+3. Install the same Money4Band version on the destination.
+   Leave its setup unconfigured. From that installation, run
+   `m4b restore --portable PATH/money4band.zip`.
+4. Run `m4b generate --yes`, then `m4b stack start`.
+
+The archive includes the standard configuration directory, the encryption
+key, local backup history, managed bind data in `.data`, proxy instance
+state and standard project-owned Docker volumes. It excludes the active
+stacks' generated `.env` files, the application and Docker images. Log in to
+Docker locally if you need access to private images. Back up external
+mounts, nonstandard volumes and custom configuration locations separately.
+
+Restore keeps the original Compose project names and refuses to replace
+existing app state or named volumes. Use a separate Docker host for a move
+where the source volumes still exist. The archive contains credentials
+and their encryption key, so keep it private.
+
 ---
 
 ## Dashboard

@@ -1045,6 +1045,9 @@ def _cmd_proxy(args: argparse.Namespace) -> None:
 
 def _cmd_backup(args: argparse.Namespace) -> None:
     """Create a manual config backup."""
+    if getattr(args, "portable", None):
+        _portable_installation(args)
+        return
     _, _, user_config_path = _resolve_paths(args)
     _ensure_user_config(args, user_config_path)
     just_fix_windows_console()
@@ -1055,6 +1058,9 @@ def _cmd_backup(args: argparse.Namespace) -> None:
 
 def _cmd_restore(args: argparse.Namespace) -> None:
     """Restore user-config from a backup."""
+    if getattr(args, "portable", None):
+        _portable_installation(args)
+        return
     _, _, user_config_path = _resolve_paths(args)
     just_fix_windows_console()
     backups = list_backups()
@@ -1082,6 +1088,50 @@ def _cmd_restore(args: argparse.Namespace) -> None:
     _auto_backup(user_config_path)
     restore_backup(backups[idx].path, user_config_path)
     print(f"{Fore.GREEN}Restored: {backups[idx].path.name}{Style.RESET_ALL}")
+
+
+def _portable_installation(args: argparse.Namespace) -> None:
+    from pathlib import Path
+    from tarfile import TarError
+    from zipfile import BadZipFile
+
+    from money4band.core.paths import get_m4b_data_dir
+    from money4band.core.portable import export_installation, restore_installation
+
+    base = Path(BASE_DIR).resolve()
+    archive = Path(args.portable).expanduser().resolve()
+    project, _, user = (Path(path).resolve() for path in _resolve_paths(args))
+    if (project, user) != (
+        base / "config/m4b-config.json",
+        base / "config/user-config.json",
+    ):
+        print(
+            "Portable backups currently use the standard M4B config directory and filenames.",
+            file=sys.stderr,
+        )
+        sys.exit(1)
+    try:
+        if args.command == "backup":
+            export_installation(base, get_m4b_data_dir(), archive)
+            print(
+                f"Portable backup saved to {archive}. Keep it private: it contains credentials."
+            )
+        else:
+            custom_runtime = os.environ.get("M4B_DATA_DIR")
+            if (
+                custom_runtime
+                and Path(custom_runtime).expanduser().resolve() != base / ".m4b"
+            ):
+                raise ValueError(
+                    "Unset M4B_DATA_DIR before restoring into the installation's .m4b directory."
+                )
+            restore_installation(base, archive)
+            print(
+                "Portable state restored. Run 'm4b generate --yes' before starting the stack."
+            )
+    except (OSError, ValueError, BadZipFile, TarError, KeyError, TypeError) as exc:
+        print(f"Portable {args.command} failed. {exc}", file=sys.stderr)
+        sys.exit(1)
 
 
 def _cmd_update(args: argparse.Namespace) -> None:
@@ -1654,8 +1704,18 @@ def _build_parser() -> argparse.ArgumentParser:
         help="Skip confirmation prompt",
     )
     sub.add_parser("proxy", help="Multi-proxy management tools")
-    sub.add_parser("backup", help="Create a config backup")
-    sub.add_parser("restore", help="Restore config from a backup")
+    backup_parser = sub.add_parser("backup", help="Back up config or the installation")
+    backup_parser.add_argument(
+        "--portable",
+        metavar="ARCHIVE",
+        help="Export installation data to a new ZIP file",
+    )
+    restore_parser = sub.add_parser(
+        "restore", help="Restore config or a portable installation"
+    )
+    restore_parser.add_argument(
+        "--portable", metavar="ARCHIVE", help="Restore a ZIP into a fresh installation"
+    )
 
     update_parser = sub.add_parser("update", help="Check for and apply M4B updates")
     update_parser.add_argument(
