@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -88,6 +89,36 @@ def _start_args(paths: ConfigPaths) -> dict[str, Any]:
     }
 
 
+def _check_restart_ownership(paths: ConfigPaths, main_project: str) -> None:
+    from money4band.docker.helper import (
+        compose_project_conflicts,
+        get_compose_project_name,
+        is_user_root,
+    )
+
+    base = Path(paths.base_dir)
+    projects = {(main_project, base)}
+    instances = (base / "m4b_proxy_instances").glob("*/docker-compose.yaml")
+    for directory in (
+        base,
+        *(compose.parent for compose in instances if compose.is_file()),
+    ):
+        name = get_compose_project_name(str(directory / ".env"))
+        if name:
+            projects.add((name, directory))
+
+    use_sudo = sys.platform == "linux" and not is_user_root()
+    for project, directory in sorted(projects):
+        if compose_project_conflicts(project, str(directory), use_sudo=use_sudo):
+            raise HTTPException(
+                status_code=409,
+                detail=(
+                    f"Docker project '{project}' belongs to another installation. "
+                    "Restart it from the owning installation or choose a unique project name."
+                ),
+            )
+
+
 @router.post("/start", response_model=StackStatus)
 def start_stack(paths: ConfigPaths = Depends(get_paths)) -> dict[str, Any]:
     """Start all Docker Compose stacks (main + proxy instances)."""
@@ -153,8 +184,10 @@ def restart_stack(paths: ConfigPaths = Depends(get_paths)) -> dict[str, Any]:
 
     try:
         with config_write_lock(paths.user_config):
+            args = _stack_args(paths)
+            _check_restart_ownership(paths, args["main_instance_name"])
             warnings = _regenerate_stack_files(paths)
-            stopped = stop_all_stacks(**_stack_args(paths))
+            stopped = stop_all_stacks(**args)
             if not stopped:
                 raise HTTPException(
                     status_code=500, detail="Stack failed to stop - check the logs"

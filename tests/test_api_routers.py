@@ -544,12 +544,51 @@ class TestStackRouter:
     def test_restart_stack(self, client):
         with (
             patch("money4band.api.router_stack._regenerate_stack_files"),
+            patch(
+                "money4band.docker.helper.compose_project_conflicts", return_value=False
+            ),
             patch("money4band.docker.stop.stop_all_stacks"),
             patch("money4band.docker.start.start_all_stacks"),
         ):
             resp = client.post("/api/stack/restart")
         assert resp.status_code == 200
         assert resp.json()["message"] == "Stack restarted"
+
+    @pytest.mark.parametrize("project", ["money4band", "legacy", "proxy_one"])
+    def test_restart_reports_foreign_project_before_changing_stack(
+        self, client, tmp_config, project
+    ):
+        directory = tmp_config
+        if project == "proxy_one":
+            directory = tmp_config / "m4b_proxy_instances" / "first"
+            directory.mkdir(parents=True)
+            (directory / "docker-compose.yaml").touch()
+        if project != "money4band":
+            (directory / ".env.meta").write_text(f"COMPOSE_PROJECT_NAME={project}\n")
+
+        def conflicts(name, location, **kwargs):
+            return name == project and location == str(directory)
+
+        with (
+            patch(
+                "money4band.docker.helper.compose_project_conflicts",
+                side_effect=conflicts,
+            ),
+            patch("money4band.api.router_stack._regenerate_stack_files") as regenerate,
+            patch("money4band.docker.stop.stop_all_stacks") as stop,
+            patch("money4band.docker.start.start_all_stacks") as start,
+        ):
+            resp = client.post("/api/stack/restart")
+
+        assert resp.status_code == 409
+        assert (
+            f"Docker project '{project}' belongs to another installation."
+            in resp.json()["detail"]
+        )
+        assert "Restart it from the owning installation" in resp.json()["detail"]
+        regenerate.assert_not_called()
+        stop.assert_not_called()
+        start.assert_not_called()
 
 
 # ===========================================================================
