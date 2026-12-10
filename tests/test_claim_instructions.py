@@ -7,6 +7,7 @@ from money4band.apps.claim_instructions import (
     refresh_claim_keys,
     write_claim_instructions,
 )
+from money4band.apps.configurator import configure_manual
 from money4band.core.loader import load_json_config
 
 
@@ -133,10 +134,19 @@ def test_device_key_can_arrive_after_first_log_read(tmp_path, monkeypatch):
     assert f"Device Key: {key}" in paths[0].read_text()
 
 
-def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(tmp_path):
+def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(
+    tmp_path, monkeypatch, capsys
+):
     root = Path(__file__).resolve().parents[1]
     entry = load_json_config(str(root / "config/catalog/supported/URNETWORK.json"))
     service = entry["compose_config"]
+    menu_path = "Account > Settings > Account Tools > Create auth code"
+    generate_when_prompted = "When the provider prompts for the code"
+    monkeypatch.setattr("builtins.input", lambda _: "")
+    configure_manual(entry, entry["flags"]["manual"], {})
+    output = capsys.readouterr().out
+    assert menu_path in output
+    assert generate_when_prompted in output
     assert {
         "type": "volume",
         "source": "urnetwork-state",
@@ -162,7 +172,8 @@ def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(tmp_
         )
         text = paths[0].read_text(encoding="utf-8")
         assert "https://ur.io/app/account/settings" in text
-        assert "Account tools > Create auth code" in text
+        assert menu_path in text
+        assert generate_when_prompted in text
         assert f'--volumes-from "{device}_urnetwork"' in text
         assert "setup --no-service" in text
         assert f'docker restart "{device}_urnetwork"' in text

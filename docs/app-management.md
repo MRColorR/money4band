@@ -96,12 +96,17 @@ its own device ID and persists it in its data directory. Keep
 `.data/.antgain` when recreating the service.
 [AntGain Docker instructions](https://hub.docker.com/r/pinors/antgain-cli)
 
-URnetwork needs a one-time sign-in for each Docker provider. Start the stack
-once, then use the commands in the generated `claim_instructions_urnetwork.txt`
-file for that container. In the URnetwork web app, sign in and open
-**Account → Settings → Account tools → Create auth code**. Enter the code in
-the local provider setup prompt and complete any payout prompts. Restart only
-the URnetwork container and check its status using the commands in the file.
+URnetwork needs a one-time sign-in for each provider container. Money4Band
+shows the steps when you enable URnetwork and saves them in the generated
+`claim_instructions_urnetwork.txt` for that container.
+
+Sign in to the URnetwork web app. Follow
+**Account > Settings > Account Tools > Create auth code** to locate the
+button, then leave Settings open. On a new installation, finish setup and
+start the stack once to create the provider container and state volume. Run
+the command in the generated file. When the provider asks, generate the
+one-time code and paste it within five minutes. Complete any payout prompts,
+then restart only URnetwork and check its status.
 [URnetwork Account Settings](https://ur.io/app/account/settings)
 
 Each Compose project has its own persistent Docker volume. After regeneration
