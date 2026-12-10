@@ -505,7 +505,10 @@ def mainmenu(
             from money4band.ui.banner import ensure_nickname, print_banner
 
             nickname = ensure_nickname(user_config)
-            print_banner(m4b_config, nickname=nickname)
+            print_banner(
+                loader.with_installed_version(m4b_config, base_dir=BASE_DIR),
+                nickname=nickname,
+            )
 
             # Dashboard status line below the banner.
             try:
@@ -1153,6 +1156,7 @@ def _update_installation(
 ) -> bool:
     from money4band.updater import apply_update, check_for_update
 
+    m4b_config = loader.with_installed_version(m4b_config, base_dir=BASE_DIR)
     new_version = version or check_for_update(m4b_config)
     if not new_version:
         print(f"{Fore.GREEN}M4B is up to date.{Style.RESET_ALL}")
@@ -1274,7 +1278,11 @@ def _cmd_info(args: argparse.Namespace) -> None:
 
     from money4band.system.info import show_system_info
 
-    show_system_info(m4b_config, app_config, user_config)
+    show_system_info(
+        loader.with_installed_version(m4b_config, base_dir=BASE_DIR),
+        app_config,
+        user_config,
+    )
 
 
 def _cmd_notify(args: argparse.Namespace) -> None:
@@ -2233,7 +2241,9 @@ def _run_cli() -> None:
             m4b_config_path = os.path.join(args.config_dir, args.config_m4b_file)
             if os.path.isfile(m4b_config_path):
                 m4b_config = loader.load_json_config(m4b_config_path)
-                show_update_banner(m4b_config)
+                show_update_banner(
+                    loader.with_installed_version(m4b_config, base_dir=BASE_DIR)
+                )
         except Exception:
             pass  # Best-effort - don't block startup
         _cmd_menu(args)

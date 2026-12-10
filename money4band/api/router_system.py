@@ -18,6 +18,7 @@ from money4band.api._deps import (
     load_user_config,
 )
 from money4band.api.schemas import DnsConfig, DnsSet, SystemInfo
+from money4band.core.loader import with_installed_version
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/system", tags=["system"])
@@ -30,7 +31,7 @@ async def system_info(
     """Return system information: OS, arch, memory, CPU, Docker version."""
     from money4band.system.detector import detect_architecture, detect_os
 
-    m4b = load_m4b_config()
+    m4b = with_installed_version(load_m4b_config(), base_dir=paths.base_dir)
     usr = load_user_config()
 
     mem = psutil.virtual_memory()

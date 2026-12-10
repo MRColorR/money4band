@@ -39,6 +39,53 @@ def _make_args(tmp_path, command=None, extra_argv=None):
     return _build_parser().parse_args(argv)
 
 
+@pytest.mark.parametrize("frozen", [False, True])
+def test_update_reports_installed_version_with_custom_config(
+    tmp_path, monkeypatch, capsys, frozen
+):
+    from main import _build_parser, _cmd_update
+
+    release_dir = tmp_path
+    if frozen:
+        release_dir = tmp_path / "bundle"
+        monkeypatch.setattr(sys, "_MEIPASS", str(release_dir), raising=False)
+    installed = release_dir / "config"
+    installed.mkdir(parents=True)
+    (installed / "m4b-config.json").write_text(
+        '{"project":{"project_version":"5.2.0"}}', encoding="utf-8"
+    )
+    custom = tmp_path / "custom"
+    custom.mkdir()
+    project = custom / "project.json"
+    original = (
+        b'{"project":{"project_version":"5.1.2","compose_project_name":"custom"}}'
+    )
+    project.write_bytes(original)
+    checked = []
+
+    def check_for_update(config):
+        checked.append(config["project"])
+        return "5.2.1"
+
+    monkeypatch.setattr("money4band.updater.check_for_update", check_for_update)
+    monkeypatch.setattr("money4band.updater.apply_update", lambda _: True)
+    args = _build_parser().parse_args(
+        [
+            "--config-dir",
+            str(custom),
+            "--config-m4b-file",
+            project.name,
+            "update",
+            "--force",
+        ]
+    )
+    _cmd_update(args)
+
+    assert "v5.2.0 -> v5.2.1" in capsys.readouterr().out
+    assert checked == [{"project_version": "5.2.0", "compose_project_name": "custom"}]
+    assert project.read_bytes() == original
+
+
 def _capture_module_call(monkeypatch, module_path):
     """Replace a module with a fake that records call arguments.
 

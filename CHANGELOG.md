@@ -31,6 +31,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Preserve existing settings and data during updates. Applying the update
   leaves running stacks in place.
+- Report the installed version when using a custom configuration directory.
 - Serialize configuration writes and retain backups made in the same second.
 - Protect stacks owned by another installation and show the reason in the
   dashboard when an ownership conflict blocks restart.

@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import ConfigPaths, get_paths, load_m4b_config
 from money4band.api.schemas import UpdateApplied, UpdateCheck
+from money4band.core.loader import with_installed_version
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/update", tags=["update"])
@@ -25,7 +26,7 @@ async def check_update(
     """Check if a newer version of M4B is available."""
     from money4band.updater import check_for_update
 
-    m4b = load_m4b_config()
+    m4b = with_installed_version(load_m4b_config(), base_dir=paths.base_dir)
     current = m4b.get("project", {}).get("project_version", "0.0.0")
     latest = check_for_update(m4b)
 
@@ -61,7 +62,7 @@ def apply_update(
     from money4band.updater import apply_update, check_for_update
 
     with config_write_lock(paths.user_config):
-        m4b = load_m4b_config()
+        m4b = with_installed_version(load_m4b_config(), base_dir=paths.base_dir)
         target = payload.version or check_for_update(m4b)
         if not target:
             raise HTTPException(status_code=400, detail="No update available")

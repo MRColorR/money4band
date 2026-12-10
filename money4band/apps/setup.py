@@ -379,7 +379,7 @@ def main(
         cls()
         nickname = ensure_nickname(user_config)
         print_banner(
-            m4b_config,
+            loader.with_installed_version(m4b_config),
             nickname=nickname,
             greeting=(
                 f"It seems this is your first time running Money4Band. "

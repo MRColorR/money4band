@@ -1004,6 +1004,42 @@ class TestNotificationsRouter:
 
 
 class TestUpdateRouter:
+    def test_custom_config_reports_installed_version(self, client, tmp_config):
+        shared = tmp_config / "custom"
+        shared.mkdir()
+        for name in ("m4b-config.json", "user-config.json"):
+            (shared / name).write_bytes((tmp_config / "config" / name).read_bytes())
+        project = shared / "m4b-config.json"
+        raw = json.loads(project.read_bytes())
+        raw["project"]["project_version"] = "4.11.0"
+        raw["project"]["compose_project_name"] = "custom_project"
+        original = json.dumps(raw).encode()
+        project.write_bytes(original)
+        configure(str(shared), base_dir=str(tmp_config))
+
+        with patch("money4band.updater.check_for_update", return_value=None) as check:
+            update = client.get("/api/update/check")
+        with (
+            patch(
+                "money4band.system.detector.detect_os",
+                return_value={"os_type": "linux"},
+            ),
+            patch(
+                "money4band.system.detector.detect_architecture",
+                return_value={"arch": "x86_64"},
+            ),
+        ):
+            system = client.get("/api/system/info")
+
+        assert update.status_code == system.status_code == 200
+        assert update.json()["current_version"] == "5.0.0"
+        assert system.json()["project_version"] == "5.0.0"
+        assert check.call_args.args[0]["project"] == {
+            "project_version": "5.0.0",
+            "compose_project_name": "custom_project",
+        }
+        assert project.read_bytes() == original
+
     def test_check_update_available(self, client):
         with patch(
             "money4band.updater.check_for_update",

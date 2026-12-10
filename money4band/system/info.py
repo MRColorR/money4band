@@ -15,6 +15,7 @@ from money4band.core.loader import (
     get_category_entries,
     load_json_config,
     resolve_catalog_config,
+    with_installed_version,
 )
 from money4band.system import detector
 from money4band.ui.cls import cls
@@ -397,7 +398,7 @@ def main(
     """Entry point when invoked from the interactive menu or module loader."""
     while True:
         cls()
-        m4b_config = load_json_config(m4b_config_path)
+        m4b_config = with_installed_version(load_json_config(m4b_config_path))
         app_config = resolve_catalog_config(app_config_path, user_config_path)
         user_config = load_json_config(user_config_path)
 

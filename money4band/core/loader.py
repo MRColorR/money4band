@@ -3,9 +3,12 @@ from __future__ import annotations
 import json
 import logging
 import os
+import sys
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from money4band.core.crypto import decrypt_to_dict, is_encrypted
+from money4band.core.paths import install_dir
 
 if TYPE_CHECKING:
     from money4band.apps.schema import CatalogEntry
@@ -65,6 +68,28 @@ def load_json_config(config_path_or_dict: Any) -> dict[str, Any]:
         raise ValueError(
             "Invalid config type. Config must be a file path or a dictionary."
         )
+
+
+def with_installed_version(
+    config: dict[str, Any], *, base_dir: str | Path | None = None
+) -> dict[str, Any]:
+    """Use release metadata from the installation without editing its settings."""
+    root = Path(getattr(sys, "_MEIPASS", None) or base_dir or install_dir())
+    reference = root / "config" / "m4b-config.json"
+    if not reference.is_file():
+        return config
+    try:
+        defaults = load_json_config(str(reference))
+    except (OSError, ValueError):
+        return config
+    release = defaults.get("project")
+    version = release.get("project_version") if isinstance(release, dict) else None
+    project = config.get("project", {})
+    if not isinstance(version, str) or not version or not isinstance(project, dict):
+        return config
+    if project.get("project_version") == version:
+        return config
+    return {**config, "project": {**project, "project_version": version}}
 
 
 def get_all_app_categories(app_config: dict[str, Any]) -> list[str]:
