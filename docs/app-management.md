@@ -105,8 +105,9 @@ Sign in to the URnetwork web app. Follow
 button, then leave Settings open. On a new installation, finish setup and
 start the stack once to create the provider container and state volume. Run
 the command in the generated file. When the provider asks, generate the
-one-time code and paste it within five minutes. Complete any payout prompts,
-then restart only URnetwork and check its status.
+one-time code and paste it within five minutes. For a connectivity test,
+press Enter to skip the payout address. The provider CLI can configure a
+wallet later. After setup exits, restart only URnetwork and check its status.
 [URnetwork Account Settings](https://ur.io/app/account/settings)
 
 Each Compose project has its own persistent Docker volume. After regeneration

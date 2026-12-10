@@ -142,11 +142,13 @@ def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(
     service = entry["compose_config"]
     menu_path = "Account > Settings > Account Tools > Create auth code"
     generate_when_prompted = "When the provider prompts for the code"
+    skip_payout = "press Enter to skip the payout address"
     monkeypatch.setattr("builtins.input", lambda _: "")
     configure_manual(entry, entry["flags"]["manual"], {})
     output = capsys.readouterr().out
     assert menu_path in output
     assert generate_when_prompted in output
+    assert skip_payout in output
     assert {
         "type": "volume",
         "source": "urnetwork-state",
@@ -174,6 +176,7 @@ def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(
         assert "https://ur.io/app/account/settings" in text
         assert menu_path in text
         assert generate_when_prompted in text
+        assert skip_payout in text
         assert f'--volumes-from "{device}_urnetwork"' in text
         assert "setup --no-service" in text
         assert f'docker restart "{device}_urnetwork"' in text
