@@ -143,6 +143,7 @@ def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(
     menu_path = "Account > Settings > Account Tools > Create auth code"
     generate_when_prompted = "When the provider prompts for the code"
     skip_payout = "press Enter to skip the payout address"
+    extender_ports = "Inbound TCP port 443 is required only for the Extender role."
     monkeypatch.setattr("builtins.input", lambda _: "")
     configure_manual(entry, entry["flags"]["manual"], {})
     output = capsys.readouterr().out
@@ -177,6 +178,7 @@ def test_urnetwork_uses_persistent_state_and_prints_its_enrollment_commands(
         assert menu_path in text
         assert generate_when_prompted in text
         assert skip_payout in text
+        assert extender_ports in text
         assert f'--volumes-from "{device}_urnetwork"' in text
         assert "setup --no-service" in text
         assert f'docker restart "{device}_urnetwork"' in text
