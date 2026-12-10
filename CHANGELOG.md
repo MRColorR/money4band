@@ -3,6 +3,41 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [5.2.0]
+
+### Added
+
+- Add a browser dashboard for live Docker status, stack controls, setup,
+  provider links, and referral credit. Earnings figures are catalog estimates.
+- Import supported settings from Money4Band 4.11, CashFactory, and
+  InternetIncome with a redacted preview and a backup before saving.
+- Move a stopped installation between hosts with a portable archive containing
+  settings, encryption keys, bind-mounted data, and managed Docker volumes.
+
+### Changed
+
+- Ask about proxy routing before app selection. Hide apps with documented
+  provider restrictions or show them with warnings. Both choices exclude apps
+  without a supported tunnel route.
+- Refresh provider information, including payout details and platform support.
+- Archive Pawns traffic sharing and list the standalone Pawns rewards app.
+  Existing settings are preserved, and regenerated deployments omit the
+  retired service.
+- Store URnetwork identity in a Docker volume per Compose project. The first
+  start migrates existing bind-mounted state. The original directory remains
+  available for rollback.
+
+### Fixed
+
+- Preserve existing settings and data during updates. Applying the update
+  leaves running stacks in place.
+- Serialize configuration writes and retain backups made in the same second.
+- Protect stacks owned by another installation and show the reason in the
+  dashboard when an ownership conflict blocks restart.
+- Allow Linux root users to start and stop stacks without changing Docker
+  group membership.
+- Fix enabled-app counts, referral attribution, and missing packaged defaults.
+
 ## [5.1.2]
 
 - Fix app setup cancellation, credential reuse, port assignment and startup guidance.

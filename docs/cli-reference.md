@@ -29,11 +29,35 @@ When invoked **without** a subcommand, M4B opens the **interactive menu**.
 ## Setup & Configuration
 
 ### `setup`
-Run the interactive setup wizard: Docker check -> app selection -> credentials -> file generation.
+Run the interactive setup wizard to choose a connection mode, select apps,
+enter credentials, and generate deployment files.
 
 ```bash
 m4b setup
 ```
+
+### `import-setup <source> <file>`
+
+Preview an import from a local configuration file. The preview lists settings
+that can be imported and settings that will be skipped, with credential values
+redacted.
+
+| Source | File |
+|--------|------|
+| `m4b-4.11` | Money4Band 4.11 `user-config.json` |
+| `cashfactory` | CashFactory `.env` |
+| `internetincome` | InternetIncome `properties.conf` |
+
+```bash
+m4b import-setup cashfactory /path/to/.env
+m4b import-setup cashfactory /path/to/.env --apply
+m4b generate --yes
+```
+
+`--apply` backs up the current configuration before saving the supported
+settings. Values already configured take precedence over imported values.
+Keep the source file private. The import leaves running containers alone.
+Start the stack when ready, or restart a running stack to apply the new files.
 
 ### `config view`
 Display the current configuration (credentials are redacted).
