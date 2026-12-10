@@ -273,13 +273,8 @@ class TestPreservedFiles:
 
         # Simulate destructive update: file replaced with a permissive new copy.
         user_cfg.unlink()
-        # Write a new file with broad 0o644 perms to mimic the install step
-        # overwriting the preserved file with default-permission content.
-        fd = os.open(str(user_cfg), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o644)
-        try:
-            os.write(fd, b'{"placeholder": true}')
-        finally:
-            os.close(fd)
+        user_cfg.write_text('{"placeholder": true}')
+        user_cfg.chmod(0o644)
         assert stat.S_IMODE(os.stat(user_cfg).st_mode) == 0o644
 
         _restore_preserved_files(str(tmp_path), saved)

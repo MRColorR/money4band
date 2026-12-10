@@ -47,26 +47,28 @@ class TestRegisterEncryptionHooks:
 
 
 class TestEncryptOnExit:
-    def test_encrypts_all_registered_paths(self):
+    def test_encrypts_all_registered_paths(self, tmp_path):
         import main
 
         main._encrypt_on_exit_paths.clear()
-        main._encrypt_on_exit_paths.extend(["/path/a.json", "/path/b.json"])
+        paths = [str(tmp_path / name) for name in ("a.json", "b.json")]
+        main._encrypt_on_exit_paths.extend(paths)
 
         with patch("main.ensure_config_encrypted") as mock_enc:
             main._encrypt_on_exit()
 
         assert mock_enc.call_count == 2
-        mock_enc.assert_any_call("/path/a.json")
-        mock_enc.assert_any_call("/path/b.json")
+        mock_enc.assert_any_call(paths[0])
+        mock_enc.assert_any_call(paths[1])
 
         main._encrypt_on_exit_paths.clear()
 
-    def test_best_effort_continues_on_error(self):
+    def test_best_effort_continues_on_error(self, tmp_path):
         import main
 
         main._encrypt_on_exit_paths.clear()
-        main._encrypt_on_exit_paths.extend(["/path/a.json", "/path/b.json"])
+        paths = [str(tmp_path / name) for name in ("a.json", "b.json")]
+        main._encrypt_on_exit_paths.extend(paths)
 
         with patch(
             "main.ensure_config_encrypted",
@@ -80,11 +82,12 @@ class TestEncryptOnExit:
 
 
 class TestSigtermHandler:
-    def test_encrypts_and_exits(self):
+    def test_encrypts_and_exits(self, tmp_path):
         import main
 
         main._encrypt_on_exit_paths.clear()
-        main._encrypt_on_exit_paths.append("/path/config.json")
+        path = str(tmp_path / "config.json")
+        main._encrypt_on_exit_paths.append(path)
 
         with (
             patch("main.ensure_config_encrypted") as mock_enc,
@@ -92,7 +95,7 @@ class TestSigtermHandler:
         ):
             main._sigterm_handler(signal.SIGTERM, None)
 
-        mock_enc.assert_called_once_with("/path/config.json")
+        mock_enc.assert_called_once_with(path)
         assert exc_info.value.code == 128 + signal.SIGTERM
 
         main._encrypt_on_exit_paths.clear()
