@@ -24,6 +24,13 @@ def claim_refresh(monkeypatch):
     return mock
 
 
+@pytest.fixture(autouse=True)
+def isolated_app_state(monkeypatch):
+    monkeypatch.setattr(
+        "money4band.docker.app_state._legacy_containers", lambda *a, **kw: ()
+    )
+
+
 class TestGetDeviceNameFromEnv:
     def test_reads_device_name(self, tmp_path: Path) -> None:
         env = tmp_path / ".env"

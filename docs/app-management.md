@@ -92,9 +92,11 @@ identity lives in its own data directory.
 [MystNodes migration guide](https://help.mystnodes.com/en/articles/8005511-how-to-migrate-your-node)
 
 AntGain needs the API key from Account Settings. The Docker client generates
-its own device ID and persists it in its data directory. Keep
-`.data/.antgain` when recreating the service.
-[AntGain Docker instructions](https://hub.docker.com/r/pinors/antgain-cli)
+its device ID in `/data/.antgain`, backed by the project's `antgain-state`
+volume. On older installations Docker may have created an anonymous volume
+inside the parent bind. Keep the original container until the updated
+Money4Band has copied its state during a managed start, stop or portable backup.
+[AntGain Docker instructions](https://docs.antgain.app/node/docker)
 
 URnetwork needs a one-time sign-in for each provider container. Money4Band
 shows the steps when you enable URnetwork and saves them in the generated
@@ -473,6 +475,15 @@ docker compose --profile residential --profile monitoring --env-file .env up -d
 
 See [Configuration -> Docker Compose Profiles](configuration.md#docker-compose-profiles)
 for the full profile reference and sidecar inheritance rules.
+
+## Device state
+
+Check each image's declared volumes and the files created after registration.
+Mount every device identity directory explicitly. Use a project-scoped named
+volume for provider-owned files that require Linux permissions, or a relative
+bind under `.data` for files managed from the host. Keep proxy instances
+separate. Test container replacement and portable restore with the same device
+identity before promoting an app.
 
 ## Promoting Candidates to Supported
 

@@ -1017,6 +1017,16 @@ def _cmd_clean(args: argparse.Namespace) -> None:
             print("Aborted.")
             return
 
+    if not dry_run and not include_volumes:
+        from pathlib import Path
+
+        from money4band.docker.app_state import preserve_legacy_app_state
+
+        try:
+            preserve_legacy_app_state(project, Path(BASE_DIR), stopped_only=True)
+        except (ValueError, OSError, subprocess.SubprocessError) as exc:
+            print(f"Cannot preserve app state before cleanup: {exc}")
+            sys.exit(1)
     result = clean_orphans(project, include_volumes=include_volumes, dry_run=dry_run)
 
     print(f"{Fore.GREEN}{'Would remove' if dry_run else 'Removed'}:{Style.RESET_ALL}")

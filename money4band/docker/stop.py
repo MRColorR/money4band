@@ -5,10 +5,12 @@ import logging
 import os
 import platform
 import threading
+from pathlib import Path
 
 from colorama import Fore, Style, just_fix_windows_console
 
 from money4band.core import loader
+from money4band.docker.app_state import run_with_state
 from money4band.docker.helper import (
     check_required_files,
     compose_project_conflicts,
@@ -119,7 +121,9 @@ def stop_stack(
 
         command.extend(["down"])
 
-        result = run_docker_command(command, use_sudo=use_sudo)
+        result = run_with_state(
+            project_name, Path(compose_dir), run_docker_command, command, use_sudo
+        )
         if result == 0:
             print(
                 f"{Fore.GREEN}All Apps for '{instance_name}' instance stopped and stack deleted.{Style.RESET_ALL}"

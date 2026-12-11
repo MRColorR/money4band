@@ -5,11 +5,19 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import patch
 
+import pytest
 import yaml
 
 # ---------------------------------------------------------------------------
 # fn_startStack helpers
 # ---------------------------------------------------------------------------
+
+
+@pytest.fixture(autouse=True)
+def isolated_app_state(monkeypatch):
+    monkeypatch.setattr(
+        "money4band.docker.app_state._legacy_containers", lambda *a, **kw: ()
+    )
 
 
 class TestGetDeviceNameFromEnv:

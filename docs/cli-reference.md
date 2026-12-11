@@ -356,7 +356,15 @@ m4b restore
 
 ### Move an installation
 
-1. Stop the source stack with `m4b stack stop` and close its dashboard.
+On an existing installation, update Money4Band before removing containers.
+The first managed stop or start copies AntGain, EarnFM, PacketStream and
+ProxyLite device files from the original containers into named volumes.
+If Docker already removed the containers, recover the original state from a
+backup before starting replacement nodes.
+
+1. Close the dashboard and stop the source stack with `m4b stack stop`.
+   To retain the original containers for rollback, stop the project's
+   containers in Docker instead. Portable backup can read stopped containers.
 2. From the source installation, run `m4b backup --portable PATH/money4band.zip`.
 3. Install the same Money4Band version on the destination.
    Leave its setup unconfigured. From that installation, run

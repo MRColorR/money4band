@@ -4,11 +4,20 @@ from __future__ import annotations
 
 from unittest.mock import patch
 
+import pytest
+
 from money4band.docker.stop import (
     stop_all_stacks,
     stop_proxy_instances,
     stop_stack,
 )
+
+
+@pytest.fixture(autouse=True)
+def isolated_app_state(monkeypatch):
+    monkeypatch.setattr(
+        "money4band.docker.app_state._legacy_containers", lambda *a, **kw: ()
+    )
 
 
 class TestStopStack:

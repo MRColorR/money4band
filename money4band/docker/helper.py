@@ -116,7 +116,11 @@ def is_user_root() -> bool:
     Check if the current user is the root user on Linux.
     On macOS and Windows, it always returns False since we don't manage Docker groups.
     """
-    return os.geteuid() == 0 if platform.system().lower() == "linux" else False
+    return (
+        sys.platform == "linux"
+        and platform.system().lower() == "linux"
+        and os.geteuid() == 0
+    )
 
 
 def is_user_in_docker_group() -> bool:

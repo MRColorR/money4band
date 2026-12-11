@@ -150,6 +150,11 @@ class LocalSource(CatalogSource):
             logger.debug("Local catalog root missing: %s", root)
             return {cat: [] for cat in CATEGORIES}
         entries = {cat: read_entries_dir(root, cat) for cat in CATEGORIES}
+        if self.name == "builtin" and self.path == "catalog":
+            from money4band.docker.app_state import upgrade_builtin_storage
+
+            for entry in entries["supported"]:
+                upgrade_builtin_storage(entry)
         bundle_dir = getattr(sys, "_MEIPASS", None)
         if self.name == "builtin" and self.path == "catalog" and bundle_dir:
             # A one-file update replaces the executable while keeping the

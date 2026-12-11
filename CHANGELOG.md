@@ -23,6 +23,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Archive Pawns traffic sharing and list the standalone Pawns rewards app.
   Existing settings are preserved, and regenerated deployments omit the
   retired service.
+- Preserve AntGain, EarnFM, PacketStream and ProxyLite device state in named
+  volumes per stack. Use the updated Money4Band commands for the first stop,
+  restart or portable backup while the original containers still exist.
 - Store URnetwork identity in a Docker volume per Compose project. The first
   start migrates existing bind-mounted state. The original directory remains
   available for rollback.

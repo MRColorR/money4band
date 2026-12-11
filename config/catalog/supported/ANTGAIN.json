@@ -13,7 +13,8 @@
             "com.centurylinklabs.watchtower.scope=${M4B_WATCHTOWER_SCOPE}"
         ],
         "volumes": [
-            ".data/.antgain:/data"
+            ".data/.antgain:/data",
+            {"type": "volume", "source": "antgain-state", "target": "/data/.antgain"}
         ],
         "restart": "always",
         "cpus": "${APP_CPU_LIMIT_MEDIUM}",

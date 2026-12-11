@@ -8,6 +8,9 @@
         "environment": [
             "CID=$PACKETSTREAM_CID"
         ],
+        "volumes": [
+            {"type": "volume", "source": "packetstream-state", "target": "/root/.packetstream"}
+        ],
         "labels": [
             "com.centurylinklabs.watchtower.enable=true",
             "com.centurylinklabs.watchtower.scope=${M4B_WATCHTOWER_SCOPE}"

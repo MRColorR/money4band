@@ -7,10 +7,12 @@ import platform
 import subprocess
 import threading
 import time
+from pathlib import Path
 
 from colorama import Fore, Style, just_fix_windows_console
 
 from money4band.core import loader
+from money4band.docker.app_state import run_with_state, storage_files
 from money4band.docker.env_builder import secure_delete_env
 from money4band.docker.generator import generate_container_url_list
 from money4band.docker.helper import (
@@ -153,16 +155,20 @@ def start_stack(
                 f"COMPOSE_PROJECT_NAME not found in {env_file}, relying on Docker Compose defaults"
             )
 
-        for cf in compose_files:
-            command.extend(["-f", cf])
-        command.extend(["--env-file", env_file])
-
-        for profile in profiles:
-            command.extend(["--profile", profile])
-
-        command.extend(["up", "-d", "--remove-orphans"])
-
-        result = run_docker_command(command, use_sudo=use_sudo)
+        with storage_files(compose_files) as files:
+            for cf in files:
+                command.extend(["-f", cf])
+            command.extend(["--env-file", env_file])
+            for profile in profiles:
+                command.extend(["--profile", profile])
+            command.extend(["up", "-d", "--remove-orphans"])
+            result = run_with_state(
+                project_name,
+                Path(compose_files[0]).parent,
+                run_docker_command,
+                command,
+                use_sudo,
+            )
         if result == 0:
             # Securely wipe the .env - credentials should not persist on disk
             # after compose-up bakes them into running containers.

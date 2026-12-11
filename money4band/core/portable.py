@@ -11,6 +11,7 @@ import subprocess
 import tarfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
+from typing import IO
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -76,6 +77,14 @@ def _assert_stopped(projects: list[str]) -> None:
         if _docker("ps", "-aq", "--filter", f"label={_PROJECT}={project}"):
             raise ValueError(
                 f"Stop the M4B stack before continuing. Containers still exist for {project}."
+            )
+
+
+def _assert_quiescent(projects: list[str]) -> None:
+    for project in projects:
+        if _docker("ps", "-q", "--filter", f"label={_PROJECT}={project}"):
+            raise ValueError(
+                f"Stop the M4B stack before continuing. {project} is running."
             )
 
 
@@ -196,7 +205,17 @@ def export_installation(base: Path, runtime: Path, destination: Path) -> None:
         raise ValueError("Run setup before exporting this installation.")
     _check_encryption(base, runtime / "master.key")
     projects = _projects(base)
-    _assert_stopped(projects)
+    _assert_quiescent(projects)
+    from money4band.docker.app_state import preserve_legacy_app_state
+    from money4band.docker.helper import compose_project_conflicts
+
+    for index, project in enumerate(projects):
+        directory = base / "m4b_proxy_instances" / project if index else base
+        if compose_project_conflicts(project, str(directory)):
+            raise ValueError(
+                f"Docker project {project} belongs to another installation."
+            )
+        preserve_legacy_app_state(project, directory, stop_running=False)
     volumes = _volumes(projects)
     with open(
         destination, "xb", opener=lambda path, flags: os.open(path, flags, 0o600)
@@ -236,7 +255,7 @@ def export_installation(base: Path, runtime: Path, destination: Path) -> None:
                         )
                     _validate_tar(tar)
                     archive.write(tar, f"volumes/{volume['name']}.tar")
-                _assert_stopped(projects)
+                _assert_quiescent(projects)
                 archive.writestr(
                     "manifest.json",
                     json.dumps(
@@ -253,8 +272,13 @@ def export_installation(base: Path, runtime: Path, destination: Path) -> None:
             raise
 
 
-def _validate_tar(path: Path) -> None:
-    with tarfile.open(path, "r:") as archive:
+def _validate_tar(path: Path | IO[bytes]) -> None:
+    stream = (
+        tarfile.open(path, "r:")
+        if isinstance(path, Path)
+        else tarfile.open(fileobj=path, mode="r:")
+    )
+    with stream as archive:
         for member in archive:
             # Validate before passing the archive to a privileged filesystem writer.
             if not (member.isdir() or member.isreg()):
@@ -416,7 +440,7 @@ def _restore_state(base: Path, staging: Path, projects: list[str], tars: dict) -
                     "-C",
                     "/state",
                     "--numeric-owner",
-                    "-xf",
+                    "-xpf",
                     "-",
                     stdin=source,
                 )

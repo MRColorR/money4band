@@ -32,7 +32,7 @@ def fake_docker(monkeypatch):
     labels = {}
 
     def docker(*args, stdin=None, stdout=None):
-        if args[:2] == ("ps", "-aq"):
+        if args[:2] in {("ps", "-aq"), ("ps", "-q")}:
             return "container" if running else ""
         if args[:2] == ("volume", "ls"):
             return "\n".join(existing)
@@ -74,6 +74,10 @@ def fake_docker(monkeypatch):
                 existing[name] = body.read()
         return ""
 
+    monkeypatch.setattr("money4band.docker.app_state._docker", lambda *a, **kw: "")
+    monkeypatch.setattr(
+        "money4band.docker.helper.compose_project_conflicts", lambda *a: False
+    )
     monkeypatch.setattr(portable, "_docker", docker)
     return existing, running
 
@@ -188,6 +192,30 @@ def test_failed_volume_restore_keeps_destination_retriable(
         portable.restore_installation(target, archive)
     assert existing == {}
     assert not (target / "config").exists()
+    monkeypatch.setattr("money4band.docker.app_state._docker", lambda *a, **kw: "")
+    monkeypatch.setattr(
+        "money4band.docker.helper.compose_project_conflicts", lambda *a: False
+    )
     monkeypatch.setattr(portable, "_docker", docker)
     portable.restore_installation(target, archive)
     assert existing["fixture_urnetwork-state"] == b"fixture-state"
+
+
+def test_export_accepts_stopped_containers_but_restore_refuses_them(
+    tmp_path, fake_docker, monkeypatch
+):
+    docker = portable._docker
+
+    def stopped(*args, **kwargs):
+        if args[:2] == ("ps", "-aq"):
+            return "old-container"
+        return docker(*args, **kwargs)
+
+    monkeypatch.setattr(portable, "_docker", stopped)
+    source = _source(tmp_path / "source")
+    archive = tmp_path / "backup.zip"
+    portable.export_installation(source, source / ".m4b", archive)
+    target = tmp_path / "destination"
+    target.mkdir()
+    with pytest.raises(ValueError, match="Containers still exist"):
+        portable.restore_installation(target, archive)
