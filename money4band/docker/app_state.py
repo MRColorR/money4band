@@ -29,6 +29,8 @@ APP_STATE = {
     ),
     "proxylite": ("proxylite/proxyservice", "/data", "proxylite-state"),
 }
+# Built-in parent binds retained alongside a nested device volume.
+PARENT_BINDS = {"antgain": (".data/.antgain", "/data")}
 _SOURCE_LABEL = "org.money4band.legacy-state-source"
 _READY = ".m4b-state-ready"
 
@@ -42,10 +44,9 @@ def upgrade_builtin_storage(entry: dict[str, Any]) -> None:
     compose = entry.get("compose_config") or {}
     if compose.get("image") != f"{image}:latest":
         return
-    previous = [".data/.antgain:/data"] if service == "antgain" else []
-    if (service != "antgain" and "volumes" in compose) or compose.get(
-        "volumes", []
-    ) != previous:
+    parent = PARENT_BINDS.get(service)
+    previous = [":".join(parent)] if parent else []
+    if (not parent and "volumes" in compose) or compose.get("volumes", []) != previous:
         return
     compose["volumes"] = [
         *previous,

@@ -398,6 +398,23 @@ def restore_installation(base: Path, source: Path) -> None:
         _restore_state(base, staging, projects, tars)
 
 
+def _prepare_volume_parent(directory: Path, key: str) -> None:
+    """Allow a non-root process to traverse its restored parent bind."""
+    if os.name == "nt":
+        return
+    from money4band.docker.app_state import APP_STATE, PARENT_BINDS
+
+    for service, (source, mount) in PARENT_BINDS.items():
+        _, target, volume = APP_STATE[service]
+        if key != volume or not target.startswith(mount + "/"):
+            continue
+        parent = directory / source
+        if parent.is_dir():
+            mode = stat.S_IMODE(parent.stat().st_mode)
+            if mode & 0o111 != 0o111:
+                parent.chmod(mode | 0o111)
+
+
 def _restore_state(base: Path, staging: Path, projects: list[str], tars: dict) -> None:
     token = uuid4().hex
     created = []
@@ -411,6 +428,12 @@ def _restore_state(base: Path, staging: Path, projects: list[str], tars: dict) -
             if path.is_file() and target.is_dir():
                 raise ValueError(f"Restore target is a directory: {target}")
         for name, (project, key, tar) in tars.items():
+            directory = (
+                files
+                if project == projects[0]
+                else files / "m4b_proxy_instances" / project
+            )
+            _prepare_volume_parent(directory, key)
             _docker(
                 "volume",
                 "create",

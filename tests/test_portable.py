@@ -35,6 +35,9 @@ def fake_docker(monkeypatch):
         if args[:2] in {("ps", "-aq"), ("ps", "-q")}:
             return "container" if running else ""
         if args[:2] == ("volume", "ls"):
+            if "--filter" in args:
+                project = args[-1].split("=")[-1]
+                return "\n".join(n for n in existing if n.split("_")[0] == project)
             return "\n".join(existing)
         if args[:2] == ("volume", "inspect"):
             name = args[-1]
@@ -43,8 +46,8 @@ def fake_docker(monkeypatch):
                     "Name": name,
                     "Driver": "local",
                     "Labels": {
-                        "com.docker.compose.project": "fixture",
-                        "com.docker.compose.volume": name.removeprefix("fixture_"),
+                        "com.docker.compose.project": name.split("_")[0],
+                        "com.docker.compose.volume": name.split("_", 1)[1],
                         **labels.get(name, {}),
                     },
                 }
@@ -219,3 +222,57 @@ def test_export_accepts_stopped_containers_but_restore_refuses_them(
     target.mkdir()
     with pytest.raises(ValueError, match="Containers still exist"):
         portable.restore_installation(target, archive)
+
+
+@pytest.mark.parametrize("proxy", [False, True])
+def test_restore_nested_volume_parent_only(tmp_path, fake_docker, proxy):
+    existing, _ = fake_docker
+    source = _source(tmp_path / "source")
+    owner = "fixture"
+    directory = source
+    if proxy:
+        owner = "instance"
+        directory = source / "m4b_proxy_instances" / owner
+        directory.mkdir(parents=True)
+        (directory / "m4b-config.json").write_text(
+            json.dumps({"project": {"compose_project_name": owner}})
+        )
+        (directory / "user-config.json").write_bytes(b"fixture")
+    parent = directory / ".data/.antgain"
+    parent.mkdir(parents=True, mode=0o700)
+    sibling = directory / ".data/.bitpingd"
+    sibling.mkdir(mode=0o700)
+    (parent / "private").write_bytes(b"unchanged")
+    existing[f"{owner}_antgain-state"] = b"nested"
+    archive = tmp_path / "backup.zip"
+    portable.export_installation(source, source / ".m4b", archive)
+    existing.clear()
+    target = tmp_path / "destination"
+    target.mkdir()
+    portable.restore_installation(target, archive)
+    restored = target / parent.relative_to(source)
+    assert (restored / "private").read_bytes() == b"unchanged"
+    assert existing == {f"{owner}_antgain-state": b"nested"}
+    if os.name != "nt":
+        assert restored.stat().st_mode & 0o777 == 0o711
+        assert (restored.parent / sibling.name).stat().st_mode & 0o777 == 0o700
+        assert (restored / "private").stat().st_mode & 0o777 == (
+            parent / "private"
+        ).stat().st_mode & 0o777
+
+
+def test_volume_parent_repair_is_scoped_and_idempotent(tmp_path, monkeypatch):
+    parent = tmp_path / ".data/.antgain"
+    parent.mkdir(parents=True)
+    changes = []
+    real_chmod = type(parent).chmod
+    monkeypatch.setattr(
+        type(parent), "chmod", lambda path, mode: changes.append((path, mode))
+    )
+    portable._prepare_volume_parent(tmp_path, "unknown-state")
+    portable._prepare_volume_parent(tmp_path, "urnetwork-state")
+    assert not changes
+    if os.name != "nt":
+        real_chmod(parent, 0o711)
+        portable._prepare_volume_parent(tmp_path, "antgain-state")
+        assert not changes

@@ -140,3 +140,32 @@ def test_docker_reads_complete_tar_from_inherited_descriptor(monkeypatch):
     monkeypatch.setattr(app_state, "_docker", docker)
     app_state._snapshot("test", "abc", "/data", "sample", use_sudo=False)
     assert labels["com.docker.compose.volume"] == "sample"
+
+
+def test_catalog_nested_volumes_have_a_managed_parent():
+    catalog = Path(__file__).resolve().parents[1] / "config/catalog/supported"
+    nested = {}
+    for path in catalog.glob("*.json"):
+        entry = json.loads(path.read_text(encoding="utf-8"))
+        service = entry["name"].lower()
+        for section in ("compose_config", "compose_config_proxy"):
+            mounts = entry.get(section, {}).get("volumes", [])
+            for mount in mounts:
+                if isinstance(mount, str):
+                    source, target, *_ = mount.split(":")
+                elif mount["type"] == "bind":
+                    source, target = mount["source"], mount["target"]
+                else:
+                    continue
+                for child in mounts:
+                    if (
+                        isinstance(child, dict)
+                        and child["type"] == "volume"
+                        and child["target"].startswith(target + "/")
+                    ):
+                        assert app_state.APP_STATE[service][1:] == (
+                            child["target"],
+                            child["source"],
+                        )
+                        nested[service] = (source, target)
+    assert nested == app_state.PARENT_BINDS
