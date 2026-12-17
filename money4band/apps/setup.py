@@ -388,7 +388,7 @@ def main(
             ),
         )
 
-        progress = load_progress() if resume else {}
+        progress = load_progress(user_config_path) if resume else {}
         # Earlier steps were formerly recorded before the config was saved.
         if isinstance(progress.get("draft"), dict):
             user_config = progress["draft"]
@@ -434,7 +434,9 @@ def main(
             _print_step(step, description)
             func(*args, **kwargs)
             completed.append(step)
-            save_progress(completed, draft=user_config)
+            save_progress(
+                completed, draft=user_config, user_config_path=user_config_path
+            )
 
         # Step 1: Collect user information
         _run_step(
@@ -454,24 +456,11 @@ def main(
             3, "Setting up Watchtower auto-updates", setup_watchtower, user_config
         )
         # Step 4: Set up notifications
-        if not is_step_done(progress, 4):
-            _print_step(4, "Setting up notifications")
-            if user_config.get("watchtower", {}).get("enabled", True):
-                setup_notifications(user_config)
-            else:
-                user_config.setdefault("notifications", {})["enabled"] = False
-                logger.info("Skipping notification setup: Watchtower is disabled.")
-            completed.append(4)
-            save_progress(completed, draft=user_config)
-        else:
-            print(
-                f"{Fore.YELLOW}[Step 4/{TOTAL_SETUP_STEPS}] "
-                f"Setting up notifications - skipped (already done){Style.RESET_ALL}"
-            )
+        _run_step(4, "Setting up notifications", setup_notifications, user_config)
         while True:
             action = _review_apps(user_config, app_config, visible_catalog, m4b_config)
             if action == "/cancel":
-                clear_progress()
+                clear_progress(user_config_path)
                 return
             if action == "save":
                 break
@@ -493,7 +482,7 @@ def main(
         if proxy_urls:
             proxy_settings["urls"] = proxy_urls
             proxy_settings["url"] = proxy_urls[-1]
-        save_progress(completed, draft=user_config)
+        save_progress(completed, draft=user_config, user_config_path=user_config_path)
         from money4band.docker.stack_files import prepare_stack_files
 
         prepare_stack_files(m4b_config, app_config, user_config)
@@ -501,7 +490,7 @@ def main(
         _print_step(6, "Saving user configuration")
         user_config.setdefault("settings", {})["setup_completed"] = True
         write_json(user_config, user_config_path, encrypt=True)
-        clear_progress()
+        clear_progress(user_config_path)
 
         # Generate and display post-setup summary
         generate_setup_summary(user_config, app_config)

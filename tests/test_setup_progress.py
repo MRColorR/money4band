@@ -80,3 +80,19 @@ def test_draft_progress_roundtrips_without_plaintext(
     assert (
         load_progress()["draft"]["apps"]["probe"]["token"] == "synthetic-resume-token"
     )
+
+
+def test_progress_is_scoped_to_the_selected_user_config(monkeypatch, tmp_path):
+    monkeypatch.setenv("M4B_DATA_DIR", str(tmp_path / ".m4b"))
+    default = tmp_path / "user-config.json"
+    alternate = tmp_path / "alternate.json"
+    custom = tmp_path / "custom" / "user-config.json"
+    save_progress([1], draft={"mode": "default"}, user_config_path=default)
+    assert load_progress() == {"completed_steps": [1], "draft": {"mode": "default"}}
+    for path in (alternate, custom):
+        assert load_progress(path) == {}
+        save_progress([2], draft={"mode": path.name}, user_config_path=path)
+        assert load_progress(path)["draft"]["mode"] == path.name
+        clear_progress(path)
+        assert load_progress(path) == {}
+        assert load_progress(default)["draft"]["mode"] == "default"

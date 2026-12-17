@@ -60,7 +60,7 @@ CLAUDE.md
 *PLAN.md
 
 # Local setup resume state
-config/.setup_progress.json
+config/.*setup_progress.json
 # Atomic config writes interrupted before rename
 /config/*.tmp
 

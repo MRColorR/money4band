@@ -35,7 +35,6 @@ _RUNTIME = ("master.key", "session.salt", "backups")
 _CONFIG_TRANSIENT = {
     ".dashboard.pid",
     ".dashboard.owner",
-    ".setup_progress.json",
 }
 
 
@@ -154,7 +153,8 @@ def _is_generated(parts: tuple[str, ...]) -> bool:
         parts[0] == "config"
         and len(parts) == 2
         and (
-            parts[-1] in _CONFIG_TRANSIENT or parts[-1].endswith((".m4b-lock", ".tmp"))
+            parts[-1] in _CONFIG_TRANSIENT
+            or parts[-1].endswith((".m4b-lock", ".setup_progress.json", ".tmp"))
         )
     )
 

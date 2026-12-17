@@ -93,10 +93,15 @@ def test_installation_round_trip_preserves_bind_key_and_volume(tmp_path, fake_do
     profile = source / "config/profiles/default"
     profile.mkdir(parents=True)
     (profile / ".env").write_bytes(b"profile-state")
+    for name in (".setup_progress.json", ".alternate.json.setup_progress.json"):
+        (source / "config" / name).write_bytes(b"fixture-encrypted-draft")
     archive = tmp_path / "backup.zip"
     portable.export_installation(source, source / ".m4b", archive)
     with ZipFile(archive) as saved:
         assert "files/.env" not in saved.namelist()
+        assert not any(
+            name.endswith(".setup_progress.json") for name in saved.namelist()
+        )
     existing.clear()
     target = tmp_path / "destination"
     target.mkdir()
