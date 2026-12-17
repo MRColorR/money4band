@@ -284,8 +284,9 @@ def _action_regenerate_key(
     if new_key:
         print(f"{Fore.GREEN}New API key:{Style.RESET_ALL} {new_key}")
         print(
-            f"{Fore.YELLOW}Note: if the Dashboard + API is running, "
-            f"restart it to pick up the new key.{Style.RESET_ALL}"
+            f"{Fore.YELLOW}If the Dashboard + API is running, the previous key stays valid "
+            "until restart. Select Restart Dashboard + API to activate the new key."
+            f"{Style.RESET_ALL}"
         )
     else:
         print(f"{Fore.RED}Failed to regenerate API key.{Style.RESET_ALL}")

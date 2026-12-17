@@ -129,8 +129,19 @@ class TestAuthMiddleware:
         assert "secure" not in set_cookie.lower()
         assert "httponly" in set_cookie.lower()
 
-    def test_login_cookie_secure_behind_tls_proxy(self, auth_client: TestClient):
-        """Behind a TLS-terminating proxy uvicorn sees http - trust XFP."""
+    def test_login_cookie_secure_when_asgi_scheme_is_https(
+        self, auth_client: TestClient
+    ):
+        with mock.patch.object(api, "_get_session_salt", return_value=b"salt"):
+            resp = auth_client.post(
+                "https://testserver/api/auth/login",
+                json={"token": _TEST_KEY},
+                headers={"X-Forwarded-Proto": "http"},
+            )
+        assert resp.status_code == 200
+        assert "secure" in resp.headers.get("set-cookie", "").lower()
+
+    def test_login_cookie_ignores_raw_forwarded_proto(self, auth_client: TestClient):
         with mock.patch.object(api, "_get_session_salt", return_value=b"salt"):
             resp = auth_client.post(
                 "/api/auth/login",
@@ -138,27 +149,50 @@ class TestAuthMiddleware:
                 headers={"X-Forwarded-Proto": "https"},
             )
         assert resp.status_code == 200
-        assert "secure" in resp.headers.get("set-cookie", "").lower()
+        assert "secure" not in resp.headers.get("set-cookie", "").lower()
 
-    def test_login_cookie_secure_with_proxy_chain(self, auth_client: TestClient):
-        """X-Forwarded-Proto may be a chain; the client-facing proto is first."""
-        with mock.patch.object(api, "_get_session_salt", return_value=b"salt"):
-            resp = auth_client.post(
-                "/api/auth/login",
-                json={"token": _TEST_KEY},
-                headers={"X-Forwarded-Proto": "https, http"},
-            )
-        assert "secure" in resp.headers.get("set-cookie", "").lower()
-
-    def test_localhost_bypasses_auth_when_not_exposed(self):
-        """When *not* exposed, loopback clients skip auth entirely."""
+    @pytest.mark.parametrize("host", ["127.0.0.1:8088", "localhost:8088", "[::1]:8088"])
+    def test_loopback_address_accepts_loopback_host(self, host):
         api._api_key = _TEST_KEY
         api._exposed = False
-        # TestClient default host is "testclient" - *not* in _LOOPBACK,
-        # so we can't truly test the loopback path via TestClient.
-        # Instead, verify the logic directly:
-        assert not api._exposed
-        assert "127.0.0.1" in api._LOOPBACK
+        client = TestClient(app, client=("127.0.0.1", 1234))
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = mock.Mock(returncode=0, stdout="", stderr="")
+            assert client.get("/api/status", headers={"Host": host}).status_code == 200
+            run.assert_awaited_once()
+
+    def test_loopback_address_rejects_unrecognized_host(self):
+        api._api_key = _TEST_KEY
+        api._exposed = False
+        client = TestClient(
+            app, base_url="http://unrecognized.test:8088", client=("127.0.0.1", 1234)
+        )
+        with mock.patch("money4band.api.server._run_docker") as run:
+            response = client.get("/api/status")
+            assert response.status_code == 400
+            run.assert_not_called()
+
+    @pytest.mark.parametrize("exposed", [False, True])
+    def test_browser_mutation_requires_matching_origin(self, exposed):
+        api._api_key = _TEST_KEY
+        api._exposed = exposed
+        client = TestClient(
+            app, base_url="http://localhost:8088", client=("127.0.0.1", 1234)
+        )
+        with mock.patch.object(api, "_get_session_salt", return_value=b"salt"):
+            rejected = client.post(
+                "/api/auth/login",
+                json={"token": _TEST_KEY},
+                headers={"Origin": "http://localhost:8089"},
+            )
+            accepted = client.post(
+                "/api/auth/login",
+                json={"token": _TEST_KEY},
+                headers={"Origin": "http://localhost:8088"},
+            )
+        assert rejected.status_code == 403
+        assert "set-cookie" not in rejected.headers
+        assert accepted.status_code == 200
 
     def test_exposed_requires_auth_even_without_key(self):
         """When exposed, requests are rejected even if no key is configured."""

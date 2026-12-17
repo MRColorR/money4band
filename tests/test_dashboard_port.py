@@ -287,7 +287,10 @@ class TestRunDashboardCommand:
             from money4band.dashboard.cli import run_dashboard_command
 
             run_dashboard_command("config", "base", regenerate_key=True)
-            assert "brand-new-key" in capsys.readouterr().out
+            output = capsys.readouterr().out
+            assert "brand-new-key" in output
+            assert "previous key stays valid until restart" in output
+            assert "m4b dashboard restart" in output
 
     def test_exposed_auto_generates_key_when_missing(self, capsys):
         """When host is non-loopback and no key exists, key is auto-generated."""

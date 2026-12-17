@@ -77,18 +77,15 @@ The configured port lives at `m4b_dashboard.port` in `config/user-config.json`.
 ### Browser (cookie-based)
 
 When you open the dashboard in a browser while running web-exposed, you are
-prompted for the API key on first visit. The key is stored as an `httpOnly`
-cookie (`m4b_token`) so every subsequent request is authenticated
-automatically.
+prompted for the API key on first visit. After validation, Money4Band sets an
+`HttpOnly` session cookie (`m4b_token`) for subsequent requests.
 
-You can also pass the key via URL parameter for one-click access:
+Paste the key into the sign-in form. If you have an older bookmark with a key in
+its query string, remove the query string before opening the bookmark.
 
-```
-http://<host>:8088/?token=YOUR_KEY
-```
-
-The token is stripped from the URL bar after login to avoid leaking it in
-browser history.
+For remote access, use an HTTPS reverse proxy that preserves the browser's
+Host header. Configure Uvicorn to trust forwarding headers only from that proxy.
+Keep the plain HTTP listener on a private interface.
 
 ### CLI / cURL (Bearer token)
 
@@ -107,6 +104,10 @@ m4b dashboard show-key
 # Regenerate the API key
 m4b dashboard regenerate-key
 ```
+
+After rotating the key through the CLI or menu, restart any running dashboard.
+The previous key stays valid until restart. Use the same host and port when
+restarting a background server.
 
 ### Auth endpoints
 

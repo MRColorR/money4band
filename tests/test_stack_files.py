@@ -60,3 +60,15 @@ def test_owned_project_refuses_a_second_installation_even_when_names_match(
         ),
     )
     assert compose_project_conflicts("same", str(here))
+
+
+def test_same_project_with_no_owner_is_a_conflict(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+
+    from money4band.docker.helper import compose_project_conflicts
+
+    monkeypatch.setattr(
+        "money4band.docker.helper.subprocess.run",
+        lambda *args, **kwargs: CompletedProcess([], 0, stdout="\n", stderr=""),
+    )
+    assert compose_project_conflicts("same", str(tmp_path))

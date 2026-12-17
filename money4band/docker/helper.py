@@ -74,6 +74,19 @@ def get_compose_project_name(env_file: str) -> str | None:
     return read_env_var(env_file, "COMPOSE_PROJECT_NAME")
 
 
+def check_deployment_project(env_file: str, selected_project: str) -> bool:
+    """Refuse to operate on a generated stack for a different project."""
+    saved_project = get_compose_project_name(env_file)
+    if saved_project and saved_project != selected_project:
+        print(
+            f"The saved deployment belongs to '{saved_project}', but the selected "
+            f"configuration specifies '{selected_project}'. Use the matching "
+            "configuration to stop the old stack before generating another deployment."
+        )
+        return False
+    return True
+
+
 def compose_project_conflicts(
     project: str, directory: str, *, use_sudo: bool = False
 ) -> bool:
@@ -105,8 +118,8 @@ def compose_project_conflicts(
 
     current = Path(directory or ".").resolve()
     for path in result.stdout.splitlines():
-        if path and Path(path).resolve() != current:
-            logger.error("Docker project '%s' belongs to another installation", project)
+        if not Path(path).is_absolute() or Path(path).resolve() != current:
+            logger.error("Cannot confirm ownership of Docker project '%s'", project)
             return True
     return False
 

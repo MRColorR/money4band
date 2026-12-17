@@ -185,13 +185,9 @@ async def _rate_limit_middleware(request: Request, call_next):  # type: ignore[n
 # ---------------------------------------------------------------------------
 
 _LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
-_PUBLIC_PREFIXES = (
-    "/api/docs",
-    "/api/openapi.json",
-    "/api/auth/login",
-    "/docs",
-    "/openapi.json",
-)
+_LOOPBACK_HOST = re.compile(r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", re.I)
+_PUBLIC_API_PATHS = frozenset({"/api/docs", "/api/openapi.json", "/api/auth/login"})
+_SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 # Populated by configure() from user-config or freshly generated.
 _api_key: str = ""
@@ -258,15 +254,26 @@ async def _auth_middleware(request: Request, call_next):  # type: ignore[no-unty
     """Require ``Authorization: Bearer <key>`` for non-localhost API calls."""
     path = request.url.path
 
-    # Always allow non-API routes (static frontend), docs, and login.
-    # NOTE: /api/health is intentionally NOT public - it reports container
-    # names/states via docker inspect, which must not leak when exposed.
-    if not path.startswith("/api/") or path.startswith(_PUBLIC_PREFIXES):
+    if not path.startswith("/api/"):
         return await call_next(request)
 
-    # Localhost is trusted when binding to loopback only.
     client_host = request.client.host if request.client else ""
-    if not _exposed and client_host in _LOOPBACK:
+    local = not _exposed and client_host in _LOOPBACK
+    host = request.headers.get("host", "")
+    if local and not _LOOPBACK_HOST.fullmatch(host):
+        return JSONResponse(status_code=400, content={"detail": "Invalid local Host"})
+
+    # Cross-origin browser requests must not use a local or cookie session
+    # to change the stack. Non-browser callers can omit Origin.
+    origin = request.headers.get("origin")
+    if (
+        origin is not None
+        and request.method not in _SAFE_METHODS
+        and origin.lower() != f"{request.url.scheme}://{host}".lower()
+    ):
+        return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
+
+    if path in _PUBLIC_API_PATHS or local:
         return await call_next(request)
 
     # If no key configured and we're NOT exposed, auth is disabled
@@ -306,28 +313,6 @@ class _LoginPayload(BaseModel):
     token: str
 
 
-def _request_is_https(request: Request) -> bool:
-    """Return whether the *browser* reached us over HTTPS.
-
-    The Secure cookie flag must follow the real connection scheme, not
-    the bind address: this server speaks plain HTTP, and browsers drop
-    Secure cookies over HTTP - keying the flag off "am I exposed?" caused
-    an infinite login loop exactly in the LAN-exposed case.
-
-    ``X-Forwarded-Proto`` is honoured because the documented way to
-    expose the dashboard is behind a TLS-terminating reverse proxy, where
-    uvicorn itself only ever sees http. Spoofing the header can only set
-    Secure on a plain-HTTP session (self-inflicted login failure), never
-    clear it, so trusting it does not weaken the cookie.
-    """
-    forwarded: str = request.headers.get("x-forwarded-proto", "")
-    if forwarded:
-        # May be a comma-separated chain: the client-facing proto is first.
-        return bool(forwarded.split(",", maxsplit=1)[0].strip().lower() == "https")
-    scheme: str = request.url.scheme
-    return scheme == "https"
-
-
 @app.post("/api/auth/login", tags=["auth"])
 async def login(payload: _LoginPayload, request: Request) -> JSONResponse:
     """Validate the API key and set an ``m4b_token`` session cookie."""
@@ -339,7 +324,7 @@ async def login(payload: _LoginPayload, request: Request) -> JSONResponse:
         value=_derive_session_token(_api_key),
         httponly=True,
         samesite="strict",
-        secure=_request_is_https(request),
+        secure=request.url.scheme == "https",
         max_age=86400,
         path="/",
     )
@@ -516,7 +501,7 @@ def _parse_scoped_containers(
         container_id, name, status, state, ports, project, service, work_dir = items
         if project not in projects or not re.fullmatch(r"[a-f0-9]{64}", container_id):
             continue
-        if work_dir and Path(work_dir) != projects[project]:
+        if not work_dir or Path(work_dir) != projects[project]:
             continue
         containers.append(
             {
@@ -809,8 +794,6 @@ def start_server(
 
     # Generate / load API key for remote access.
     key = ensure_api_key(_config_dir)
-    if key:
-        logger.info("Dashboard API key: %s...", key[:8])
 
     if _exposed and not key:
         logger.warning(

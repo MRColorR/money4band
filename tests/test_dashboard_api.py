@@ -23,7 +23,7 @@ def _docker_result(stdout="", returncode=0):
     return subprocess.CompletedProcess(["docker"], returncode, stdout, "")
 
 
-def _row(container_id, name, project, service, *, working_dir="", state="running"):
+def _row(container_id, name, project, service, *, working_dir=None, state="running"):
     return "\t".join(
         (
             container_id,
@@ -33,7 +33,7 @@ def _row(container_id, name, project, service, *, working_dir="", state="running
             "80/tcp",
             project,
             service,
-            working_dir,
+            _deps.get_paths().base_dir or "" if working_dir is None else working_dir,
         )
     )
 
@@ -294,7 +294,13 @@ class TestDashboardAPI:
             mock.patch("money4band.docker.start.check_saved_proxy_stacks"),
         ):
             run.return_value = _docker_result(
-                _row(MAIN_ID, "old-client", "managed_proxy", "bitping")
+                _row(
+                    MAIN_ID,
+                    "old-client",
+                    "managed_proxy",
+                    "bitping",
+                    working_dir=str(proxy),
+                )
             )
             response = client.post(f"/api/action/{MAIN_ID}/restart")
         assert response.status_code == 409
@@ -456,3 +462,13 @@ class TestSessionToken:
 @contextmanager
 def _noop():
     yield
+
+
+def test_container_without_working_directory_cannot_be_controlled(client):
+    with mock.patch("money4band.api.server._run_docker_sync") as run:
+        run.return_value = _docker_result(
+            _row(MAIN_ID, "unowned", "managed", "bitping", working_dir="")
+        )
+        response = client.post("/api/action/unowned/stop")
+    assert response.status_code == 404
+    run.assert_called_once()

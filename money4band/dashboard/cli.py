@@ -284,6 +284,10 @@ def _handle_regenerate_key(config_dir, regen_fn) -> None:  # type: ignore[no-unt
     new_key = regen_fn(config_dir)
     if new_key:
         print(f"{Fore.GREEN}New API key:{Style.RESET_ALL} {new_key}")
+        print(
+            "If the Dashboard + API is running, the previous key stays valid until restart. "
+            "For a background instance, use `m4b dashboard restart` with its usual host and port."
+        )
     else:
         print(f"{Fore.RED}Failed to regenerate API key.{Style.RESET_ALL}")
 

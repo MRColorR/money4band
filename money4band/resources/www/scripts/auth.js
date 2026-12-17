@@ -75,14 +75,11 @@
   });
 
   const url = new URL(window.location.href);
-  const token = url.searchParams.get("token");
-  if (token) {
+  if (url.searchParams.has("token")) {
     url.searchParams.delete("token");
     window.history.replaceState(null, "", url.pathname + url.search + url.hash);
   }
-  const startup = token ? signInWithToken(token).catch(() => false) : Promise.resolve();
   window.m4bFetch = async (path, options) => {
-    await startup;
     const response = await fetch(path, options);
     if (response.status !== 401) return response;
     const signedIn = await askToSignIn();
