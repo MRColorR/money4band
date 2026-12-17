@@ -32,6 +32,27 @@ def test_release_test_job_verifies_version():
     )
 
 
+def test_release_linux_assets_use_the_debian_12_builder():
+    workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+    build = workflow["jobs"]["build"]
+    declared_linux_targets = {
+        row["docker_platform"]
+        for row in build["strategy"]["matrix"]["include"]
+        if row["asset"].startswith("Money4Band-linux-")
+    }
+    assert declared_linux_targets == {"linux/amd64", "linux/arm64", "linux/arm/v7"}
+    commands = "\n".join(step.get("run", "") for step in build["steps"])
+    assert "--file workflow-linux.dockerfile" in commands
+    assert "debian:bookworm-slim" in commands
+    assert 'TMPDIR="$work/extraction"' in commands
+    assert 'test ! -e "$1"' in commands
+    recipe = (_ROOT / "workflow-linux.dockerfile").read_text(encoding="utf-8")
+    assert "FROM python:3.13-bookworm" in recipe.splitlines()
+    assert '"$TARGETARCH/$TARGETVARIANT" = "arm/v7"' in recipe
+    assert "-D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64" in recipe
+    assert "uv sync --frozen --no-binary-package pyinstaller" in recipe
+
+
 @pytest.mark.skipif(
     sys.version_info < (3, 11), reason="Release workflow uses Python 3.13."
 )

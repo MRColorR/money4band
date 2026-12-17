@@ -83,7 +83,7 @@ jobs:
         include:
           - os: ubuntu-latest
             asset: Money4Band-linux-amd64
-            docker_platform: ""
+            docker_platform: linux/amd64
           - os: ubuntu-latest
             asset: Money4Band-linux-arm64
             docker_platform: linux/arm64
@@ -159,9 +159,9 @@ jobs:
             --add-data "money4band${SEP}money4band" \
             --add-data "template${SEP}template"
 
-      # ---- Cross-arch Linux builds via QEMU + Docker ----
+      # ---- Linux builds on the Debian 12 compatibility baseline ----
       - name: Set up QEMU for cross-compilation
-        if: matrix.docker_platform != ''
+        if: matrix.docker_platform != '' && matrix.docker_platform != 'linux/amd64'
         uses: docker/setup-qemu-action@v4
         with:
           platforms: all
@@ -170,11 +170,11 @@ jobs:
         if: matrix.docker_platform != ''
         uses: docker/setup-buildx-action@v4
 
-      - name: Build with Docker for ARM architectures
+      - name: Build Linux executable with Docker
         if: matrix.docker_platform != ''
         run: |
           docker buildx build \
-            --file workflow-linux-arm64.dockerfile \
+            --file workflow-linux.dockerfile \
             --platform ${{ matrix.docker_platform }} \
             --load \
             -t money4band-builder \
@@ -188,12 +188,27 @@ jobs:
         shell: bash
         run: uv run --locked python scripts/check_release_upgrade.py ./dist/"Money4Band${{ runner.os == 'Windows' && '.exe' || '' }}"
 
-      - name: Smoke-test ARM executable
+      - name: Smoke-test Linux executable and upgrades
         if: matrix.docker_platform != ''
         run: |
           docker run --rm --network none --platform ${{ matrix.docker_platform }} \
             --entrypoint /app/.venv/bin/python money4band-builder \
             /app/scripts/check_release_upgrade.py /app/dist/Money4Band
+
+      - name: Verify the Linux executable on stock Debian 12
+        if: matrix.docker_platform != ''
+        run: |
+          docker run --rm --network none --platform ${{ matrix.docker_platform }} \
+            --mount "type=bind,source=$PWD/dist/Money4Band,target=/fixture/Money4Band,readonly" \
+            debian:bookworm-slim sh -ec '
+              work="$(mktemp -d)"
+              install -m 755 /fixture/Money4Band "$work/Money4Band"
+              cd "$work"
+              mkdir "$work/extraction"
+              TMPDIR="$work/extraction" ./Money4Band --dashboard false info
+              set -- "$work"/extraction/_MEI*
+              test ! -e "$1" || { echo "PyInstaller extraction directory remained after normal exit" >&2; exit 1; }
+            '
 
       # ---- Normalize the artifact name ----
       - name: Rename binary to release asset name (Unix)

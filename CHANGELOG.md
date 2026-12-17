@@ -53,6 +53,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   of input borders.
 - Protect local installation data from Docker build contexts and validate the
   release tag against the packaged version.
+- Build Linux executables on Debian 12 and verify startup on a clean
+  Debian 12 runtime before publishing.
+- Fix ARMv7 executable cleanup on filesystems with 64-bit directory offsets.
 
 ## [5.1.2]
 

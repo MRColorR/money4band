@@ -1,5 +1,5 @@
 # Use Python 3.13 as the base image (match project requires-python)
-FROM python:3.13
+FROM python:3.13-bookworm
 
 # Set environment variables for non-interactive installation
 ENV DEBIAN_FRONTEND=noninteractive
@@ -27,8 +27,15 @@ WORKDIR /app
 # Copy project files into the container
 COPY . .
 
-# Install Python dependencies + PyInstaller via uv
-RUN uv sync --frozen
+# The 32-bit bootloader needs 64-bit directory offsets on overlay filesystems.
+ARG TARGETARCH
+ARG TARGETVARIANT
+RUN if [ "$TARGETARCH/$TARGETVARIANT" = "arm/v7" ]; then \
+      CFLAGS="${CFLAGS:+$CFLAGS }-D_FILE_OFFSET_BITS=64 -D_TIME_BITS=64" \
+        uv sync --frozen --no-binary-package pyinstaller; \
+    else \
+      uv sync --frozen; \
+    fi
 
 # Update app tables before bundling.
 RUN uv run --locked python scripts/update_tables.py

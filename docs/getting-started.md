@@ -54,6 +54,10 @@ chmod +x Money4Band-linux-amd64
 
 Downloads arrive without the executable bit, hence the `chmod`.
 
+Linux release executables are built and smoke-tested on Debian 12 (Bookworm).
+On older distributions, use the source checkout if the executable requires
+a newer glibc.
+
 M4B needs Docker access. Add your user to the `docker` group
 (`sudo usermod -aG docker $USER`, then re-login) or run with `sudo`.
 
