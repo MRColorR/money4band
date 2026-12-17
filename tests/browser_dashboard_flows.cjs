@@ -88,6 +88,65 @@ async function setupProviderWithGeneratedId(browser) {
   }
 }
 
+async function fieldBoundariesMeetNonTextContrast(browser) {
+  const page = await servedPage(browser);
+  try {
+    await page.goto(origin + "/#setup");
+    const device = page.getByLabel("Device name");
+    await device.waitFor();
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+    const ratio = await device.evaluate((input) => {
+      function luminance(rgb) {
+        const channels = rgb.match(/\d+/g).slice(0, 3).map((value) => {
+          const s = Number(value) / 255;
+          return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4;
+        });
+        return channels[0] * 0.2126 + channels[1] * 0.7152 + channels[2] * 0.0722;
+      }
+      const border = luminance(getComputedStyle(input).borderTopColor);
+      const background = luminance(getComputedStyle(input.closest("form")).backgroundColor);
+      return (Math.max(border, background) + 0.05) / (Math.min(border, background) + 0.05);
+    });
+    assert.ok(ratio >= 3, "The device input boundary should have 3:1 contrast, got " + ratio);
+  } finally {
+    await page.close();
+  }
+}
+
+async function importReviewKeepsKeyboardFocus(browser) {
+  const page = await servedPage(browser, (url) => {
+    if (url === "/api/import/preview") return { changes: ["Dummy settings"], can_save: true };
+  });
+  let saves = 0;
+  await page.route(origin + "/api/import/save", (route) => {
+    saves += 1;
+    return route.fulfill(saves === 1
+      ? { status: 409, json: { detail: "Setup is busy. Try again." } }
+      : { json: { changes: ["Dummy settings"] } });
+  });
+  try {
+    await page.goto(origin + "/#setup");
+    const file = page.getByLabel("Configuration file");
+    await file.setInputFiles({ name: "fixture.env", mimeType: "text/plain", buffer: Buffer.from("FIXTURE=1") });
+    await page.getByRole("button", { name: "Preview import" }).press("Enter");
+    await page.getByText("Preview ready.", { exact: false }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "import-review-title");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "cancel-import");
+    await page.keyboard.press("Tab");
+    assert.equal(await page.evaluate(() => document.activeElement.id), "save-import");
+    await page.keyboard.press("Enter");
+    await page.getByText("Setup is busy. Try again.", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "import-status");
+    await page.getByRole("button", { name: "Save imported settings" }).press("Enter");
+    await page.getByText("Imported settings saved.", { exact: false }).waitFor();
+    assert.equal(await page.evaluate(() => document.activeElement.id), "import-status");
+    assert.equal(saves, 2);
+  } finally {
+    await page.close();
+  }
+}
+
 async function staleImportPreviewIsDiscarded(browser) {
   let delayFirstPreview;
   let releaseSave;
@@ -200,7 +259,8 @@ async function pinnedReferralKeepsMatchingCredit(browser) {
 
 async function run() {
   const browser = await chromium.launch({ executablePath: process.env.M4B_BROWSER_EXECUTABLE, headless: true });
-  const tests = [startFromSkipFragment, setupProviderWithGeneratedId, staleImportPreviewIsDiscarded,
+  const tests = [startFromSkipFragment, setupProviderWithGeneratedId, fieldBoundariesMeetNonTextContrast,
+    importReviewKeepsKeyboardFocus, staleImportPreviewIsDiscarded,
     updateCanBeRetriedAfterBusyResponse, pinnedReferralKeepsMatchingCredit];
   try {
     for (const test of tests) {

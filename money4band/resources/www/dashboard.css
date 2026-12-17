@@ -34,7 +34,7 @@ button:disabled { background: #e9eef2; border-color: #e0e8ee; color: #5e6f80; cu
 button.secondary:not(:disabled) { background: var(--paper); border-color: var(--line); color: var(--accent-dark); }
 button.secondary:hover:not(:disabled) { background: var(--pale-blue); }
 button.danger:not(:disabled) { color: var(--error); }
-input:not([type="checkbox"]), select, textarea { background: var(--paper); color: var(--text); border: 1px solid #8da7bd; border-radius: 8px; padding: .5rem .7rem; width: 100%; }
+input:not([type="checkbox"]), select, textarea { background: var(--paper); color: var(--text); border: 1px solid #69849b; border-radius: 8px; padding: .5rem .7rem; width: 100%; }
 textarea { min-height: 110px; resize: vertical; }
 select { padding-right: 1.5rem; }
 label { display: grid; gap: .3rem; font-weight: 600; }

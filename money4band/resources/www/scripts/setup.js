@@ -406,8 +406,12 @@
       get("#save-import").disabled = result.can_save === false;
       get("#import-review").hidden = false;
       display("#import-status", "Preview ready. Review the settings before saving.");
+      if (document.activeElement === document.body) get("#import-review-title").focus();
     } catch (error) {
-      if (revision === importRevision) display("#import-status", error.message, true);
+      if (revision === importRevision) {
+        display("#import-status", error.message, true);
+        if (document.activeElement === document.body) get("#import-status").focus();
+      }
     } finally {
       pendingImport = false;
       button.disabled = false;
@@ -438,6 +442,7 @@
     } finally {
       pendingImport = false;
       for (const control of controls) control.disabled = false;
+      if (document.activeElement === document.body) get("#import-status").focus();
     }
   }
 

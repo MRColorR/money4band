@@ -150,13 +150,14 @@
         <section class="panel inset setup-form" aria-labelledby="import-title">
           <h2 id="import-title">Import a configuration</h2>
           <p>Preview settings from a local file before saving them.</p>
-          <p id="import-status" role="status">Checking supported formats…</p>
+          <p id="import-status" role="status" tabindex="-1">Checking supported formats…</p>
           <form id="import-form" class="form-grid" hidden>
             <label>Source format <select id="import-format" required></select></label>
             <label>Configuration file <input id="import-file" type="file" required></label>
             <button type="submit" class="secondary" id="preview-import">Preview import</button>
           </form>
           <div id="import-review" class="form-grid" hidden>
+            <h3 id="import-review-title" tabindex="-1">Review imported settings</h3>
             <div id="import-results" class="form-grid" aria-live="polite"></div>
             <div class="actions">
               <button type="button" class="secondary" id="cancel-import">Cancel</button>
