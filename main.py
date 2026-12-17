@@ -321,7 +321,7 @@ def _configured_menu(items: list[dict[str, str]]) -> list[dict[str, str]]:
         ("fn_import_setup", "Import setup"),
         ("fn_update", "Check for Money4Band updates"),
     )
-    return [
+    options = [
         *items,
         *(
             {"function": function, "label": label}
@@ -329,6 +329,7 @@ def _configured_menu(items: list[dict[str, str]]) -> list[dict[str, str]]:
             if function not in present
         ),
     ]
+    return sorted(options, key=lambda item: item["function"] == "fn_bye")
 
 
 def mainmenu(

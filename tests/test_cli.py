@@ -652,7 +652,7 @@ class TestEntryPointGuards:
         assert "Interrupted" in capsys.readouterr().err
 
 
-def test_upgrade_adds_new_menu_actions_without_renumbering_existing_items():
+def test_upgrade_adds_new_menu_actions_before_quit():
     from main import _configured_menu
 
     installed = [
@@ -661,6 +661,11 @@ def test_upgrade_adds_new_menu_actions_without_renumbering_existing_items():
         {"function": "fn_bye", "label": "Quit"},
     ]
     menu = _configured_menu(installed)
-    assert menu[:3] == installed
-    assert {item["function"] for item in menu[3:]} == {"fn_import_setup", "fn_update"}
+    assert menu[:2] == installed[:2]
+    assert [item["function"] for item in menu[2:]] == [
+        "fn_import_setup",
+        "fn_update",
+        "fn_bye",
+    ]
     assert _configured_menu(menu) == menu
+    assert _configured_menu([*installed, *menu[2:-1]]) == menu
