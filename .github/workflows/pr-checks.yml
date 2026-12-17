@@ -45,7 +45,7 @@ jobs:
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
-      - run: python scripts/check-secrets.py
+      - run: python scripts/check-secrets.py --all-tracked
 
   test:
     name: Test (pytest)

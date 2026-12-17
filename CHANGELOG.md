@@ -13,6 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   InternetIncome with a redacted preview and a backup before saving.
 - Move a stopped installation between hosts with a portable archive containing
   settings, encryption keys, bind-mounted data, and managed Docker volumes.
+- Read recent Docker logs with `m4b stack logs`, including after Money4Band
+  removes the temporary credential file.
 
 ### Changed
 
@@ -41,6 +43,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Allow Linux root users to start and stop stacks without changing Docker
   group membership.
 - Fix enabled-app counts, referral attribution, and missing packaged defaults.
+- Keep **Quit** last and stop direct stacks quietly when there are no proxy
+  instances.
+- Keep lifecycle notifications tied to the selected configuration and make
+  them available with Watchtower off. Hide webhook URLs in setup diagnostics.
+- Validate browser origins and remove dashboard login through URL query keys.
+  Use the login form or an API Bearer token.
+- Return keyboard focus to the import preview or its result. Improve the contrast
+  of input borders.
+- Protect local installation data from Docker build contexts and validate the
+  release tag against the packaged version.
 
 ## [5.1.2]
 

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pre-commit hook to detect hardcoded credentials in staged files.
+"""Check staged files for credentials or scan tracked files in CI.
 
 Install:
     cp scripts/check-secrets.py .git/hooks/pre-commit
@@ -10,6 +10,7 @@ Or use with the pre-commit framework (see .pre-commit-config.yaml).
 
 from __future__ import annotations
 
+import argparse
 import re
 import subprocess
 import sys
@@ -31,6 +32,33 @@ CREDENTIAL_PATTERNS: list[tuple[re.Pattern[str], str]] = [
     ),
 ]
 
+# CI uses recognizable credential formats to avoid treating Python variable
+# references or documentation placeholders as literal credentials.
+TRACKED_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (
+        re.compile(
+            r"\b(?:gh[pousr]_[A-Za-z0-9]{36,255}|github_pat_[A-Za-z0-9_]{40,255})\b"
+        ),
+        "GitHub token format",
+    ),
+    (
+        re.compile(
+            r"-----BEGIN (?:OPENSSH |RSA |EC |DSA |ENCRYPTED )?PRIVATE KEY-----"
+        ),
+        "Private key header",
+    ),
+    (
+        re.compile(
+            r"https://(?:canary\.|ptb\.)?discord(?:app)?\.com/api/webhooks/\d{15,22}/[\w-]{30,}"
+        ),
+        "Discord webhook credential",
+    ),
+    (
+        re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{25,}\b"),
+        "Slack token format",
+    ),
+]
+
 # Files/patterns to skip (binary, generated, docs that discuss credentials)
 SKIP_PATTERNS: list[re.Pattern[str]] = [
     re.compile(r"\.env\.example$"),
@@ -47,15 +75,21 @@ SKIP_PATTERNS: list[re.Pattern[str]] = [
 ]
 
 
-def get_staged_files() -> list[str]:
-    """Return list of files staged for commit."""
-    result = subprocess.run(  # noqa: S603
-        ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM"],  # noqa: S607
-        capture_output=True,
-        text=True,
-        check=True,
+def get_index_files(all_tracked: bool) -> list[str]:
+    """Get paths from the index. Retain the staged-only hook default."""
+    command = (
+        ["git", "ls-files", "--cached", "-z"]
+        if all_tracked
+        else ["git", "diff", "--cached", "--name-only", "--diff-filter=ACM", "-z"]
     )
-    return [f for f in result.stdout.strip().splitlines() if f]
+    result = subprocess.run(  # noqa: S603
+        command, capture_output=True, check=True
+    )
+    return list(
+        dict.fromkeys(
+            path for path in result.stdout.decode("utf-8").split("\0") if path
+        )
+    )
 
 
 def should_skip(filepath: str) -> bool:
@@ -63,58 +97,52 @@ def should_skip(filepath: str) -> bool:
     return any(pat.search(filepath) for pat in SKIP_PATTERNS)
 
 
-def check_file(filepath: str) -> list[tuple[int, str, str]]:
-    """Check a single file for credential patterns.
-
-    Returns list of (line_number, line_content, description) tuples.
-    """
-    findings: list[tuple[int, str, str]] = []
+def check_file(
+    filepath: str, patterns: list[tuple[re.Pattern[str], str]]
+) -> list[tuple[int, str]]:
+    """Return matching line numbers and rule labels without retaining values."""
     try:
-        # Read the staged version of the file
+        # Read the version from the Git index. CI uses a clean checkout.
         result = subprocess.run(  # noqa: S603
             ["git", "show", f":{filepath}"],  # noqa: S607
             capture_output=True,
-            text=True,
             check=True,
         )
-        for line_num, line in enumerate(result.stdout.splitlines(), start=1):
-            stripped = line.strip()
-            # Skip comments
-            if stripped.startswith(("#", "//")):
-                continue
-            for pattern, description in CREDENTIAL_PATTERNS:
-                if pattern.search(line):
-                    findings.append((line_num, stripped, description))
-    except (subprocess.CalledProcessError, UnicodeDecodeError):
-        pass  # Binary file or not in index
+        lines = result.stdout.decode("utf-8").splitlines()
+    except UnicodeDecodeError:
+        return []  # Binary file
+    findings = []
+    for line_num, line in enumerate(lines, start=1):
+        if patterns is CREDENTIAL_PATTERNS and line.strip().startswith(("#", "//")):
+            continue
+        for pattern, description in patterns:
+            if pattern.search(line):
+                findings.append((line_num, description))
     return findings
 
 
 def main() -> int:
-    staged = get_staged_files()
-    all_findings: list[tuple[str, int, str, str]] = []
-
-    for filepath in staged:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--all-tracked",
+        action="store_true",
+        help="Scan tracked source files for recognizable credential formats",
+    )
+    args = parser.parse_args()
+    patterns = TRACKED_PATTERNS if args.all_tracked else CREDENTIAL_PATTERNS
+    scanned = 0
+    failed = False
+    for filepath in get_index_files(args.all_tracked):
         if should_skip(filepath):
             continue
-        findings = check_file(filepath)
-        for line_num, line_content, desc in findings:
-            all_findings.append((filepath, line_num, line_content, desc))
+        scanned += 1
+        for line_num, description in check_file(filepath, patterns):
+            print(f"{filepath}:{line_num}: {description}")
+            failed = True
 
-    if all_findings:
-        print("\n[x] Potential credentials detected in staged files:\n")
-        for filepath, line_num, line_content, desc in all_findings:
-            print(f"  {filepath}:{line_num}")
-            print(f"    {desc}")
-            print(f"    > {line_content[:120]}")
-            print()
-        print(
-            "If these are intentional (e.g., placeholder patterns), "
-            "use: git commit --no-verify"
-        )
-        return 1
-
-    return 0
+    if args.all_tracked:
+        print(f"Checked {scanned} tracked files for supported credential formats.")
+    return int(failed)
 
 
 if __name__ == "__main__":
