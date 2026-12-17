@@ -178,7 +178,7 @@ def calculate_resource_limits(
     tiers = _get_tiers(m4b_config)
     min_mem, min_cpu = _get_minimums(m4b_config)
 
-    resource_limits = {}
+    resource_limits: dict[str, str | float] = {}
     for tier, mult in tiers.items():
         mem_r = int(
             max(base_ram_mb * mult["mem_reserv"], min_mem["reserv"].get(tier, 64))
