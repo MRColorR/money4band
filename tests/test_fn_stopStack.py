@@ -353,10 +353,19 @@ class TestStopProxyInstances:
         assert "money4band" not in stopped_names
 
     @patch("money4band.docker.stop.stop_stack")
-    def test_missing_dir_is_noop_true(self, mock_stop, tmp_path) -> None:
+    def test_missing_dir_is_noop_true(self, mock_stop, tmp_path, caplog) -> None:
         result = stop_proxy_instances(str(tmp_path / "does-not-exist"))
         assert result is True
         mock_stop.assert_not_called()
+        assert not caplog.records
+
+    @patch("money4band.docker.stop.stop_stack")
+    def test_unusable_instances_path_reports_failure(self, mock_stop, tmp_path, caplog):
+        path = tmp_path / "m4b_proxy_instances"
+        path.touch()
+        assert not stop_proxy_instances(str(path))
+        mock_stop.assert_not_called()
+        assert "Cannot list proxy instances" in caplog.text
 
     @patch("money4band.docker.stop.pause")
     @patch("money4band.docker.stop.stop_proxy_instances", return_value=False)

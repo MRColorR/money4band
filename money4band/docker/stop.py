@@ -167,17 +167,22 @@ def stop_proxy_instances(instances_dir: str = "m4b_proxy_instances") -> bool:
         True when every instance stopped (or there were none), False when
         any instance failed to stop.
     """
-    if not os.path.isdir(instances_dir):
-        logger.warning(
-            f"Multi-proxy instances directory '{instances_dir}' does not exist."
-        )
+    try:
+        instances = os.listdir(instances_dir)
+    except FileNotFoundError:
+        return True
+    except OSError as exc:
+        logger.error("Cannot list proxy instances in '%s': %s", instances_dir, exc)
+        return False
+
+    if not instances:
         return True
 
     from money4band.docker.compose_builder import get_compose_files
 
     all_ok = True
     print(f"{Fore.YELLOW}Stopping multi-proxy instances...{Style.RESET_ALL}")
-    for instance in os.listdir(instances_dir):
+    for instance in instances:
         instance_dir = os.path.join(instances_dir, instance)
         instance_files = get_compose_files(instance_dir)
         if not instance_files:
