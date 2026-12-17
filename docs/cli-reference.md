@@ -22,6 +22,15 @@ m4b [--log-level LEVEL] [--dashboard true|false] <command> [options]
 | `--log-dir PATH` | Override the default log directory |
 | `--log-file NAME` | Override the log file name |
 
+Each installation directory has one deployment workspace. `--config-dir`
+selects configuration while the generated Compose files, environment and
+proxy instances stay in the installation directory. For deployments that
+run concurrently, use separate installation directories with distinct
+Compose project names, device names, network ranges and published ports.
+When changing the selected configuration in one installation, stop the
+current stack with its original configuration, then run `m4b generate` with
+the new configuration before starting it.
+
 When invoked **without** a subcommand, M4B opens the **interactive menu**.
 
 ---
@@ -139,6 +148,16 @@ Stop then start the Docker Compose stack.
 
 ```bash
 m4b stack restart
+```
+
+### `stack logs [service]`
+
+Read recent Docker logs from the current Money4Band installation. Omit the
+service to see all its containers, including managed proxy instances. This
+command works after the temporary credential file has been deleted.
+
+```bash
+m4b stack logs honeygain --tail 100
 ```
 
 ### `status`

@@ -1185,7 +1185,9 @@ class TestDockerErrorLeakage:
         "'/home/mattia/secret-volume/internal/config.json': mkdir failed"
     )
 
-    def test_container_action_failure_returns_generic_detail(self, client, caplog):
+    def test_container_action_failure_returns_generic_detail(
+        self, client, caplog, tmp_path
+    ):
         import subprocess
 
         failed = subprocess.CompletedProcess(
@@ -1197,7 +1199,7 @@ class TestDockerErrorLeakage:
         listed = subprocess.CompletedProcess(
             args=["docker", "ps"],
             returncode=0,
-            stdout=f"{'a' * 64}\thoneygain\tExited\texited\t\tmoney4band\thoneygain\t",
+            stdout=f"{'a' * 64}\thoneygain\tExited\texited\t\tmoney4band\thoneygain\t{tmp_path}",
             stderr="",
         )
         with (

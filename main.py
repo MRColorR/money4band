@@ -727,9 +727,100 @@ def _restart_stack(
     ) and start_main(app_config_path, m4b_config_path, user_config_path, **kwargs)
 
 
+def _show_stack_logs(service: str | None, tail: int) -> bool:
+    """Read Docker container logs without loading a Compose model or credentials."""
+    import re
+    from pathlib import Path
+    from shutil import which
+
+    from money4band.docker.helper import get_compose_project_name
+
+    docker = which("docker")
+    if docker is None:
+        print("Docker is not installed.", file=sys.stderr)
+        return False
+
+    base = Path(BASE_DIR).resolve()
+    instances = base / "m4b_proxy_instances"
+    directories = [base]
+    if instances.resolve() == instances:
+        directories.extend(
+            entry
+            for entry in sorted(instances.glob("*"))
+            if entry.is_dir() and entry.resolve() == entry
+        )
+    found = False
+    ok = True
+    for directory in directories:
+        project = get_compose_project_name(str(directory / ".env"))
+        if not project:
+            continue
+        listed = subprocess.run(  # noqa: S603 - fixed command with a Compose label filter
+            [
+                docker,
+                "ps",
+                "-a",
+                "--no-trunc",
+                "--filter",
+                f"label=com.docker.compose.project={project}",
+                "--format",
+                '{{.ID}}\t{{.Label "com.docker.compose.service"}}\t'
+                '{{.Label "com.docker.compose.project.working_dir"}}',
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=15,
+        )
+        if listed.returncode:
+            print(listed.stderr.strip(), file=sys.stderr)
+            return False
+        for line in listed.stdout.splitlines():
+            container, sep, remainder = line.partition("\t")
+            name, _, working_dir = remainder.partition("\t")
+            if (
+                not sep
+                or not re.fullmatch(r"[a-f0-9]{64}", container)
+                or not working_dir
+                or Path(working_dir) != directory
+                or (service is not None and service != name)
+            ):
+                continue
+            found = True
+            print(f"--- {project} / {name} ---")
+            logs = subprocess.run(  # noqa: S603 - container ID validated above
+                [docker, "logs", "--tail", str(tail), container],
+                capture_output=True,
+                text=True,
+                errors="replace",
+                check=False,
+                timeout=15,
+            )
+            if logs.stdout:
+                print(logs.stdout, end="")
+            if logs.stderr:
+                print(logs.stderr, end="", file=sys.stderr)
+            ok = ok and logs.returncode == 0
+    if not found:
+        print(
+            "No matching Money4Band containers. Removed containers have no Docker logs."
+        )
+    return found and ok
+
+
 def _cmd_stack(args: argparse.Namespace) -> None:
     """Start, stop, or restart the Docker Compose stack."""
     action = getattr(args, "stack_action", None)
+    if action == "logs":
+        if args.tail < 0:
+            print("--tail must be zero or greater.", file=sys.stderr)
+            sys.exit(2)
+        try:
+            if _show_stack_logs(args.service, args.tail):
+                return
+        except (OSError, subprocess.SubprocessError) as exc:
+            print(f"Could not read Docker logs: {exc}", file=sys.stderr)
+        sys.exit(1)
     kwargs = {"skip_questions": True} if getattr(args, "yes", False) else {}
     m4b_config_path, apps_config_path, user_config_path = _resolve_paths(args)
     _ensure_user_config(args, user_config_path)
@@ -740,7 +831,7 @@ def _cmd_stack(args: argparse.Namespace) -> None:
             f"{Fore.YELLOW}Warning: Config contains placeholder values. "
             f"Run 'setup' first to configure your apps.{Style.RESET_ALL}"
         )
-        return
+        sys.exit(1)
 
     if action in ("start", "restart"):
         from money4band.docker.helper import check_docker_ready
@@ -767,7 +858,7 @@ def _cmd_stack(args: argparse.Namespace) -> None:
     else:
         just_fix_windows_console()
         print(
-            f"Usage: m4b stack {{start|stop|restart|remove}}\n"
+            f"Usage: m4b stack {{start|stop|restart|remove|logs}}\n"
             f"  {Fore.CYAN}start{Style.RESET_ALL}    Start the Docker Compose stack\n"
             f"  {Fore.CYAN}stop{Style.RESET_ALL}     Stop the Docker Compose stack\n"
             f"  {Fore.CYAN}restart{Style.RESET_ALL}  Stop then start the stack"
@@ -1329,8 +1420,7 @@ def _cmd_notify(args: argparse.Namespace) -> None:
         status = "enabled" if is_enabled(user_config) else "disabled"
         print(f"Notifications: {Fore.CYAN}{status}{Style.RESET_ALL}")
         if cfg.get("url"):
-            masked = cfg["url"][:12] + "..." if len(cfg["url"]) > 12 else cfg["url"]
-            print(f"  URL: {masked}")
+            print("  URL: configured")
         print("  Events:")
         for evt in sorted(ALL_EVENTS - {"test"}):
             on = is_event_enabled(user_config, evt)
@@ -1686,6 +1776,11 @@ def _build_parser() -> argparse.ArgumentParser:
         stack_sub.add_parser(action, help=help_text).add_argument(
             "--yes", action="store_true", help="Skip confirmation"
         )
+    stack_logs = stack_sub.add_parser(
+        "logs", help="Read logs from Money4Band containers"
+    )
+    stack_logs.add_argument("service", nargs="?", help="Compose service name")
+    stack_logs.add_argument("--tail", type=int, default=100, help="Lines per container")
     sub.add_parser("status", help="Show running containers and health")
     gen_parser = sub.add_parser(
         "generate", help="Regenerate docker-compose.yaml and .env"

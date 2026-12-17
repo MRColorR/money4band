@@ -16,6 +16,7 @@ from money4band.docker.app_state import run_with_state, storage_files
 from money4band.docker.env_builder import secure_delete_env
 from money4band.docker.generator import generate_container_url_list
 from money4band.docker.helper import (
+    check_deployment_project,
     compose_project_conflicts,
     create_docker_group_if_needed,
     get_compose_project_name,
@@ -73,6 +74,8 @@ def start_stack(
     instance_name: str = "money4band",
     skip_questions: bool = False,
     profiles: tuple[str, ...] = (),
+    *,
+    user_config_path: str | None = None,
 ) -> bool:
     """
     Start the Docker Compose stack using the provided compose and env files.
@@ -83,6 +86,7 @@ def start_stack(
         instance_name (str): The name of the instance.
         skip_questions (bool): Whether to skip the confirmation question.
         profiles: Docker Compose profile names to activate.
+        user_config_path: Source of the lifecycle notification settings.
 
     Returns:
         bool: True if the stack started successfully, False otherwise.
@@ -183,7 +187,9 @@ def start_stack(
             )
             logger.info(f"Stack for '{instance_name}' started successfully.")
             _notify_event(
-                "stack_start", f"Stack '{instance_name}' started successfully."
+                "stack_start",
+                f"Stack '{instance_name}' started successfully.",
+                user_config_path=user_config_path,
             )
         else:
             print(
@@ -195,6 +201,7 @@ def start_stack(
             _notify_event(
                 "stack_error",
                 f"Stack '{instance_name}' failed to start (exit {result}).",
+                user_config_path=user_config_path,
             )
             if not skip_questions:
                 input(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
@@ -204,7 +211,11 @@ def start_stack(
             f"{Fore.RED}An unexpected error occurred while starting the stack for '{instance_name}' instance.{Style.RESET_ALL}"
         )
         logger.error(f"Unexpected error: {str(e)}")
-        _notify_event("stack_error", f"Stack '{instance_name}' error: {e}")
+        _notify_event(
+            "stack_error",
+            f"Stack '{instance_name}' error: {e}",
+            user_config_path=user_config_path,
+        )
         if not skip_questions:
             input(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
     finally:
@@ -222,6 +233,8 @@ def start_all_stacks(
     force_clean: bool = False,
     profiles: tuple[str, ...] = (),
     instance_projects: list[str] | None = None,
+    *,
+    user_config_path: str | None = None,
 ) -> bool:
     """
     Start the main stack and all multi-proxy instances.
@@ -234,6 +247,7 @@ def start_all_stacks(
         skip_questions (bool): Whether to skip the confirmation question.
         force_clean (bool): Whether to stop all containers before starting.
         profiles: Docker Compose profiles to activate for the main stack.
+        user_config_path: Source of the installation notification settings.
 
     Returns:
         True when every stack started (or the user declined), False when
@@ -407,6 +421,7 @@ def start_all_stacks(
             main_instance_name,
             skip_questions=True,
             profiles=profiles,
+            user_config_path=user_config_path,
         )
 
         # Wait a moment for main stack to initialize
@@ -462,6 +477,7 @@ def start_all_stacks(
                             instance,
                             skip_questions=True,
                             profiles=proxy_profiles,
+                            user_config_path=user_config_path,
                         )
                         all_started &= instance_started
                         if not instance_started:
@@ -485,7 +501,10 @@ def start_all_stacks(
                     and get_compose_project_name(env_file) == retired
                 ):
                     all_started &= stop_stack(
-                        saved_compose, retired, skip_questions=True
+                        saved_compose,
+                        retired,
+                        skip_questions=True,
+                        user_config_path=user_config_path,
                     )
 
         if all_started:
@@ -666,6 +685,8 @@ def main(
         from money4band.docker.compose_builder import get_compose_files
 
         compose_files = get_compose_files(".")
+        if compose_files and not check_deployment_project("./.env", base_instance_name):
+            return False
         check_saved_proxy_stacks(app_config_path, user_config_path)
         if compose_files and not os.path.isfile("./.env"):
             # The successful previous start securely deleted .env - rebuild
@@ -693,7 +714,8 @@ def main(
             print(
                 "Please run the setup wizard first to generate the configuration files."
             )
-            pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
+            if not skip_questions:
+                pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
             return False
 
         from money4band.docker.helper import get_active_profiles
@@ -705,6 +727,7 @@ def main(
             main_instance_name=base_instance_name,
             skip_questions=skip_questions,
             instance_projects=user_config.get("proxies", {}).get("instance_projects"),
+            user_config_path=user_config_path,
         )
     except FileNotFoundError as e:
         logger.error(f"File not found: {str(e)}")

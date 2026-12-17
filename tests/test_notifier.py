@@ -201,11 +201,28 @@ class TestSendShoutrrr:
         assert "containrrr/shoutrrr" in cmd
 
     @patch("money4band.notifier.subprocess.run")
-    def test_failure_nonzero(self, mock_run):
-        mock_run.return_value = MagicMock(returncode=1, stderr="error")
+    def test_failure_nonzero(self, mock_run, caplog):
+        mock_run.return_value = MagicMock(
+            returncode=1, stderr="error: discord://token@hook"
+        )
         from money4band.notifier import _send_shoutrrr
 
         assert _send_shoutrrr("discord://token@hook", "hello") is False
+        assert "discord://token@hook" not in caplog.text
+
+    @patch("money4band.notifier.subprocess.run")
+    def test_multiple_urls_are_forwarded_individually(self, mock_run):
+        from money4band.notifier import _send_shoutrrr
+
+        mock_run.return_value = MagicMock(returncode=0)
+        first = "discord://token@hook"
+        second = "ntfy://ntfy.sh/topic"
+        assert _send_shoutrrr(f"{first} {second}", "hello")
+        cmd = mock_run.call_args.args[0]
+        assert [cmd[i + 1] for i, value in enumerate(cmd) if value == "--url"] == [
+            first,
+            second,
+        ]
 
     @patch("money4band.notifier.subprocess.run", side_effect=FileNotFoundError)
     def test_docker_missing(self, mock_run):
@@ -233,6 +250,11 @@ class TestSendTest:
     def test_success(self, mock_send, enabled_config):
         assert send_test(enabled_config) is True
         assert "Test notification" in mock_send.call_args[0][1]
+
+    @patch("money4band.notifier._send_shoutrrr")
+    def test_disabled_notifications_do_not_send_test(self, mock_send, disabled_config):
+        assert not send_test(disabled_config)
+        mock_send.assert_not_called()
 
     def test_no_url(self):
         assert send_test({"notifications": {"url": ""}}) is False

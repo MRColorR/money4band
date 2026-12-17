@@ -18,13 +18,23 @@ class TestValidateNotificationUrl:
         assert validate_notification_url("telegram://token@telegram?chats=123") is True
 
     def test_valid_ntfy(self) -> None:
-        assert validate_notification_url("ntfy://ntfy.sh/topic") is True
+        assert validate_notification_url("ntfy://ntfy.sh/topic")
+        assert (
+            validate_notification_url(
+                "ntfy://host.docker.internal:8080/fixture-a?scheme=http"
+            )
+            is True
+        )
 
     def test_valid_slack(self) -> None:
         assert (
             validate_notification_url("slack://hook@workspace/token-a/token-b/token-c")
             is True
         )
+
+    def test_multiple_urls_each_need_to_be_valid(self) -> None:
+        assert validate_notification_url("discord://token@hook ntfy://ntfy.sh/topic")
+        assert not validate_notification_url("ntfy://ntfy.sh/topic not-a-url")
 
     def test_invalid_empty(self) -> None:
         assert validate_notification_url("") is False
@@ -58,16 +68,25 @@ class TestSetupNotifications:
     )
     @patch("money4band.ui.notification_setup.ask_question_yn", return_value=True)
     @patch("builtins.input", return_value="")
-    def test_enable_with_valid_url(self, _inp, _ask_yn, _validate, _ask_str) -> None:
+    def test_enable_with_valid_url(
+        self, _inp, _ask_yn, _validate, _ask_str, caplog
+    ) -> None:
         from money4band.ui.notification_setup import setup_notifications
 
         cfg: dict = {"notifications": {}}
-        setup_notifications(cfg)
+        with caplog.at_level("INFO", logger="money4band.ui.notification_setup"):
+            setup_notifications(cfg)
         assert cfg["notifications"]["enabled"] is True
         assert cfg["notifications"]["url"] == "discord://tok@hook"
+        assert "discord://tok@hook" not in caplog.text
+        _ask_str.assert_called_once_with(
+            "Enter the notification URL (e.g., discord://token@id):",
+            default="",
+            show_default=False,
+        )
 
     @patch("money4band.ui.notification_setup.ask_question_yn", return_value=False)
-    def test_keep_existing_settings(self, _ask) -> None:
+    def test_keep_existing_settings(self, _ask, capsys) -> None:
         """When user declines to change, existing enabled + URL are preserved."""
         from money4band.ui.notification_setup import setup_notifications
 
@@ -75,6 +94,7 @@ class TestSetupNotifications:
         setup_notifications(cfg)
         assert cfg["notifications"]["enabled"] is True
         assert cfg["notifications"]["url"] == "discord://existing"
+        assert "discord://existing" not in capsys.readouterr().out
 
     @patch(
         "money4band.ui.notification_setup.ask_question_yn", side_effect=[True, False]

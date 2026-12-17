@@ -84,10 +84,14 @@ Create an account on the app's website first, then:
 
 ### Containers keep restarting
 
-Check container status in the dashboard or with `m4b status`, then inspect logs using
-`docker compose logs <service>` from the affected stack directory. Check for
-rejected credentials, network eligibility errors, or port conflicts. Open
-**Setup Apps** if you need to update credentials.
+Check container status in the dashboard or with `m4b status`. Read the logs with
+`m4b stack logs <service>` or `docker logs <container-name>`. These commands
+work after Money4Band deletes the temporary credential-bearing `.env` file.
+Compose still needs that file to interpolate `docker-compose.yaml`. If you
+need logs before stopping the stack, capture them while the container exists,
+because **Stop apps stack** removes the containers. Check for rejected
+credentials, network eligibility errors, or port conflicts. Open **Setup Apps**
+if you need to update credentials.
 
 ### Some apps show "unhealthy"
 

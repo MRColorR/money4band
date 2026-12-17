@@ -669,3 +669,51 @@ def test_upgrade_adds_new_menu_actions_before_quit():
     ]
     assert _configured_menu(menu) == menu
     assert _configured_menu([*installed, *menu[2:-1]]) == menu
+
+
+@pytest.mark.parametrize("action", ["start", "restart"])
+def test_unattended_stack_fails_without_setup(tmp_path, monkeypatch, capsys, action):
+    from main import _cmd_stack
+
+    monkeypatch.setattr("main._ensure_user_config", lambda *a: None)
+    monkeypatch.setattr("main._has_template_defaults", lambda *a: True)
+    with pytest.raises(SystemExit) as exc:
+        _cmd_stack(_make_args(tmp_path, extra_argv=["stack", action, "--yes"]))
+    assert exc.value.code == 1
+    assert "Run 'setup' first" in capsys.readouterr().out
+
+
+def test_stack_logs_without_env_only_reads_containers_owned_by_installation(
+    monkeypatch, tmp_path, capsys
+):
+    import subprocess
+
+    import main
+
+    monkeypatch.setattr(main, "BASE_DIR", str(tmp_path))
+    (tmp_path / ".env.meta").write_text("COMPOSE_PROJECT_NAME=managed\n")
+    (tmp_path / "docker-compose.yaml").write_text(
+        "services: {app: {cpus: '${MISSING}'}}"
+    )
+    cid, other, unowned = "a" * 64, "b" * 64, "c" * 64
+    calls = []
+
+    def docker(command, **kwargs):
+        calls.append(command)
+        if command[1] == "ps":
+            stdout = (
+                f"{cid}\tapp\t{tmp_path}\n"
+                f"{other}\tother\t{tmp_path / 'other'}\n"
+                f"{unowned}\tunowned\t\n"
+            )
+        else:
+            assert command == ["docker", "logs", "--tail", "9", cid]
+            stdout = "fixture log"
+        return subprocess.CompletedProcess(command, 0, stdout, "")
+
+    monkeypatch.setattr(subprocess, "run", docker)
+    monkeypatch.setattr("shutil.which", lambda _: "docker")
+    main._cmd_stack(main._build_parser().parse_args(["stack", "logs", "--tail", "9"]))
+    assert len(calls) == 2
+    assert "fixture log" in capsys.readouterr().out
+    assert not (tmp_path / ".env").exists()

@@ -10,8 +10,11 @@ M4B uses [Shoutrrr](https://containrrr.dev/shoutrrr/) to send fire-and-forget no
 
 ## Setup
 
-Open **Setup Apps** and configure notifications when prompted after enabling
-Watchtower, or configure them directly in `user-config.json`:
+Open **Setup Apps** and configure notifications at the notifications prompt.
+Lifecycle alerts are available with Watchtower enabled or disabled. Watchtower
+must be enabled for alerts from container image updates. You can also configure
+notifications directly in `user-config.json` or send the `notifications` object
+inside `data` to `PUT /api/config/user`:
 
 ```json
 {
@@ -41,8 +44,13 @@ Watchtower, or configure them directly in `user-config.json`:
 ## Testing
 
 ```bash
+m4b notify
 m4b notify test
 ```
+
+The API exposes the status at `GET /api/notifications/status` and sends a test
+with `POST /api/notifications/test`. A disabled configuration sends no test
+message.
 
 ## Shoutrrr URL Examples
 

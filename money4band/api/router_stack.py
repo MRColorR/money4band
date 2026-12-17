@@ -72,6 +72,7 @@ def _stack_args(paths: ConfigPaths) -> dict[str, Any]:
             "compose_project_name", "money4band"
         ),
         "skip_questions": True,
+        "user_config_path": paths.user_config,
     }
 
 

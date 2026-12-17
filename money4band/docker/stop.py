@@ -12,6 +12,7 @@ from colorama import Fore, Style, just_fix_windows_console
 from money4band.core import loader
 from money4band.docker.app_state import run_with_state
 from money4band.docker.helper import (
+    check_deployment_project,
     check_required_files,
     compose_project_conflicts,
     create_docker_group_if_needed,
@@ -33,6 +34,8 @@ def stop_stack(
     compose_file: str | list[str] = "./docker-compose.yaml",
     instance_name: str = "money4band",
     skip_questions: bool = False,
+    *,
+    user_config_path: str | None = None,
 ) -> bool:
     """
     Stop the Docker Compose stack using the provided compose file(s).
@@ -41,6 +44,7 @@ def stop_stack(
         compose_file (str | list[str]): Path(s) to the Docker Compose file(s).
         instance_name (str): The name of the instance.
         skip_questions (bool): Whether to skip the confirmation question.
+        user_config_path: Source of the lifecycle notification settings.
 
     Returns:
         bool: True if the stack stopped successfully, False otherwise.
@@ -130,7 +134,9 @@ def stop_stack(
             )
             logger.info(f"Stack for '{instance_name}' stopped successfully.")
             _notify_event(
-                "stack_stop", f"Stack '{instance_name}' stopped successfully."
+                "stack_stop",
+                f"Stack '{instance_name}' stopped successfully.",
+                user_config_path=user_config_path,
             )
         else:
             print(
@@ -142,6 +148,7 @@ def stop_stack(
             _notify_event(
                 "stack_error",
                 f"Stack '{instance_name}' failed to stop (exit {result}).",
+                user_config_path=user_config_path,
             )
         return result == 0
     except Exception as e:
@@ -149,14 +156,22 @@ def stop_stack(
             f"{Fore.RED}An unexpected error occurred while stopping the stack for '{instance_name}' instance.{Style.RESET_ALL}"
         )
         logger.error(f"Unexpected error: {str(e)}")
-        _notify_event("stack_error", f"Stack '{instance_name}' error: {e}")
+        _notify_event(
+            "stack_error",
+            f"Stack '{instance_name}' error: {e}",
+            user_config_path=user_config_path,
+        )
     finally:
         event.set()
         spinner_thread.join()
     return False
 
 
-def stop_proxy_instances(instances_dir: str = "m4b_proxy_instances") -> bool:
+def stop_proxy_instances(
+    instances_dir: str = "m4b_proxy_instances",
+    *,
+    user_config_path: str | None = None,
+) -> bool:
     """Stop every multi-proxy instance stack under *instances_dir*.
 
     Does NOT touch the main stack - callers that only want to clear proxy
@@ -191,7 +206,12 @@ def stop_proxy_instances(instances_dir: str = "m4b_proxy_instances") -> bool:
                 instance_files = [compose_file]
         if instance_files:
             try:
-                if not stop_stack(instance_files, instance, skip_questions=True):
+                if not stop_stack(
+                    instance_files,
+                    instance,
+                    skip_questions=True,
+                    user_config_path=user_config_path,
+                ):
                     all_ok = False
             except Exception as e:
                 logger.error(f"Failed to stop instance '{instance}': {str(e)}")
@@ -205,6 +225,8 @@ def stop_all_stacks(
     main_instance_name: str = "money4band",
     instances_dir: str = "m4b_proxy_instances",
     skip_questions: bool = False,
+    *,
+    user_config_path: str | None = None,
 ) -> bool:
     """
     Stop the main stack and all multi-proxy instances.
@@ -213,6 +235,7 @@ def stop_all_stacks(
         main_compose_file (str | list[str]): Path(s) to the main Docker Compose file(s).
         main_instance_name (str): The name of the main instance.
         instances_dir (str): The directory containing the proxy instances.
+        user_config_path: Source of the installation notification settings.
         skip_questions (bool): Whether to skip the confirmation question.
 
     Returns:
@@ -234,8 +257,15 @@ def stop_all_stacks(
         create_docker_group_if_needed()
 
     try:
-        stopped = stop_stack(main_compose_file, main_instance_name, skip_questions=True)
-        instances_ok = stop_proxy_instances(instances_dir)
+        stopped = stop_stack(
+            main_compose_file,
+            main_instance_name,
+            skip_questions=True,
+            user_config_path=user_config_path,
+        )
+        instances_ok = stop_proxy_instances(
+            instances_dir, user_config_path=user_config_path
+        )
         return stopped and instances_ok
     finally:
         if not skip_questions:
@@ -261,6 +291,8 @@ def main(
         from money4band.docker.compose_builder import get_compose_files
 
         compose_files = get_compose_files(".")
+        if compose_files and not check_deployment_project("./.env", base_instance_name):
+            return False
         if not compose_files:
             missing = check_required_files(
                 ["./docker-compose.yaml"],
@@ -268,13 +300,15 @@ def main(
                 hint_message="It looks like there is nothing to stop.",
             )
             if missing:
-                pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
+                if not skip_questions:
+                    pause(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
                 return True
 
         return stop_all_stacks(
             main_compose_file=compose_files or "./docker-compose.yaml",
             main_instance_name=base_instance_name,
             skip_questions=skip_questions,
+            user_config_path=user_config_path,
         )
     except FileNotFoundError as e:
         logger.error(f"File not found: {str(e)}")

@@ -209,6 +209,7 @@ def update_multiproxy_instances(
         skip_questions=True,
         profiles=profiles,
         instance_projects=user_config["proxies"].get("instance_projects"),
+        user_config_path=user_config_path,
     ):
         print("The new proxies were saved, but stack startup failed.")
 

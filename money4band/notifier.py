@@ -77,8 +77,7 @@ def _send_shoutrrr(url: str, message: str) -> bool:
                 "--rm",
                 "containrrr/shoutrrr",
                 "send",
-                "--url",
-                url,
+                *(arg for target in url.split() for arg in ("--url", target)),
                 "--message",
                 message,
             ],
@@ -89,11 +88,7 @@ def _send_shoutrrr(url: str, message: str) -> bool:
         if result.returncode == 0:
             logger.info("Notification sent successfully.")
             return True
-        logger.warning(
-            "Shoutrrr exited with code %d: %s",
-            result.returncode,
-            result.stderr.strip(),
-        )
+        logger.warning("Shoutrrr exited with code %d.", result.returncode)
         return False
     except FileNotFoundError:
         logger.warning("Docker not found - cannot send notification via Shoutrrr.")
@@ -102,7 +97,7 @@ def _send_shoutrrr(url: str, message: str) -> bool:
         logger.warning("Shoutrrr notification timed out after 30s.")
         return False
     except Exception as e:
-        logger.error("Unexpected error sending notification: %s", e)
+        logger.error("Unexpected error sending notification: %s", type(e).__name__)
         return False
 
 
@@ -126,7 +121,9 @@ def notify(
     Returns:
         True/False when blocking, None when fire-and-forget.
     """
-    if event != EVENT_TEST and not is_event_enabled(user_config, event):
+    if not is_enabled(user_config) or (
+        event != EVENT_TEST and not is_event_enabled(user_config, event)
+    ):
         logger.debug("Notification skipped: event '%s' not enabled.", event)
         return False if blocking else None
 
@@ -143,7 +140,7 @@ def notify(
     thread = threading.Thread(
         target=_send_shoutrrr,
         args=(url, prefixed),
-        daemon=True,
+        daemon=False,
     )
     thread.start()
     return None
@@ -152,13 +149,19 @@ def notify(
 def send_test(user_config: dict[str, Any]) -> bool:
     """Send a blocking test notification. Returns True on success."""
     url = _get_notification_config(user_config).get("url", "").strip()
-    if not url:
-        logger.warning("Cannot send test notification: no URL configured.")
+    if not is_enabled(user_config):
+        logger.warning("Cannot send test notification: notifications are disabled.")
         return False
     return _send_shoutrrr(url, "[M4B] Test notification - your webhook is working!")
 
 
-def fire_event(event: str, message: str, config_dir: str | None = None) -> None:
+def fire_event(
+    event: str,
+    message: str,
+    config_dir: str | None = None,
+    *,
+    user_config_path: str | None = None,
+) -> None:
     """Fire-and-forget notification if enabled in user config.
 
     Loads user-config.json from *config_dir* (auto-detected if omitted),
@@ -169,15 +172,15 @@ def fire_event(event: str, message: str, config_dir: str | None = None) -> None:
     from money4band.core.loader import load_json_config
 
     try:
-        if config_dir is None:
-            # Config lives under the install root.
-            from money4band.core.paths import install_dir
+        if user_config_path is None:
+            if config_dir is None:
+                from money4band.core.paths import install_dir
 
-            config_dir = os.path.join(str(install_dir()), "config")
-        user_cfg_path = os.path.join(config_dir, "user-config.json")
-        if not os.path.isfile(user_cfg_path):
+                config_dir = os.path.join(str(install_dir()), "config")
+            user_config_path = os.path.join(config_dir, "user-config.json")
+        if not os.path.isfile(user_config_path):
             return
-        user_config = load_json_config(user_cfg_path)
+        user_config = load_json_config(user_config_path)
         notify(user_config, event, message)
     except Exception:
         logger.debug("Notification send failed (non-critical).", exc_info=True)

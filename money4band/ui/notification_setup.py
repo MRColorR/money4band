@@ -22,7 +22,7 @@ SUPPORTED_NOTIFICATION_SERVICES = {
     "join": r"^join://shoutrrr:[\w\-]+@join/\?devices=.*$",
     "mattermost": r"^mattermost://(?:[\w\-]+@)?.+/token(?:/channel)?$",
     "matrix": r"^matrix://.+:.+@.+:\d+/\?rooms=.*$",
-    "ntfy": r"^ntfy://(?:[\w\-]+:[\w\-]+@)?.+/topic$",
+    "ntfy": r"^ntfy://[^/\s?#]+/[^/\s?#]+(?:\?[^#\s]*)?$",
     "opsgenie": r"^opsgenie://.+/token\?responders=.*$",
     "pushbullet": r"^pushbullet://[\w\-]+(?:/device/#channel/[\w\-]+)?$",
     "pushover": r"^pushover://shoutrrr:[\w\-]+@[\w\-]+/\?devices=.*$",
@@ -44,23 +44,15 @@ def validate_notification_url(url: str) -> bool:
     Returns:
         bool: True if the URL is valid, False otherwise.
     """
-    # Mask credentials in the URL for safe logging.
-    from urllib.parse import urlparse
-
-    try:
-        _parsed = urlparse(url)
-        _safe_url = f"{_parsed.scheme}://{_parsed.hostname or '?'}..."
-    except Exception:
-        _safe_url = "<unparseable>"
-
-    for service, pattern in SUPPORTED_NOTIFICATION_SERVICES.items():
-        if re.match(pattern, url):
-            logger.info("URL matches notification service %s (%s)", service, _safe_url)
-            return True
-    logger.error(
-        "URL does not match any supported notification service (%s)", _safe_url
-    )
-    return False
+    urls = url.split()
+    for candidate in urls:
+        if not any(
+            re.fullmatch(pattern, candidate)
+            for pattern in SUPPORTED_NOTIFICATION_SERVICES.values()
+        ):
+            logger.error("A notification URL does not match a supported service.")
+            return False
+    return bool(urls)
 
 
 def setup_notifications(user_config: dict[str, Any]) -> None:
@@ -70,13 +62,11 @@ def setup_notifications(user_config: dict[str, Any]) -> None:
     Args:
         user_config (dict): The user configuration dictionary.
     """
-    notifications_config = user_config.get("notifications", {})
+    notifications_config = user_config.setdefault("notifications", {})
 
     # Check if notifications are already set up
     if notifications_config.get("enabled"):
-        print(
-            f"Notifications are currently enabled with the following URL: {notifications_config.get('url')}"
-        )
+        print("Notifications are currently enabled.")
         if not ask_question_yn(
             "Do you want to change the current notification settings?"
         ):
@@ -107,11 +97,12 @@ def setup_notifications(user_config: dict[str, Any]) -> None:
             notification_url = ask_string(
                 "Enter the notification URL (e.g., discord://token@id):",
                 default=notifications_config.get("url", ""),
+                show_default=False,
             )
             if validate_notification_url(notification_url):
                 user_config["notifications"]["enabled"] = True
                 user_config["notifications"]["url"] = notification_url
-                logger.info(f"Notification URL set to: {notification_url}")
+                logger.info("Notification URL configured.")
                 break
             else:
                 print(
