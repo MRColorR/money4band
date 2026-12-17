@@ -59,6 +59,8 @@ jobs:
         run: uv run --locked python scripts/check_release_version.py
       - run: uv run --locked python scripts/sync_requirements.py --check
       - run: uv run --locked python scripts/check-secrets.py --all-tracked
+      - name: Audit locked runtime dependencies
+        run: uv tool run pip-audit==2.10.1 --disable-pip --no-deps --progress-spinner off -r requirements.txt
       - run: uv run --locked ruff check .
       - run: uv run --locked ruff format --check .
       - run: uv run --locked python scripts/update_tables.py --check

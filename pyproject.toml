@@ -14,7 +14,7 @@ requires-python = ">=3.10"
 
 dependencies = [
     "colorama",
-    "cryptography>=46.0.6",
+    "cryptography>=50.0.0",
     "docker>=7.1.0",
     "httpx>=0.28.1",
     "pyyaml>=6.0.3",
@@ -49,7 +49,8 @@ dev = [
 # Tool configurations
 
 [tool.uv]
-# Optional: add uv-specific settings here
+# Security floors for transitive HTTP, TLS and ASGI dependencies.
+constraint-dependencies = ["certifi>=2026.10.18", "starlette>=1.3.1", "urllib3>=2.8.0"]
 
 # Ruff configuration
 [tool.ruff]
