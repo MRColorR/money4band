@@ -504,11 +504,10 @@ def stop_tracked_dashboard(config_dir: str, pid: int) -> None:
         )
         if not is_dashboard:
             raise OSError("the tracked PID belongs to another process")
-        processes = [process]
+        children = process.children(recursive=True)
+        processes = [process, *children]
         if sys.platform == "win32":
             # PyInstaller's Windows bootloader otherwise leaves its server child alive.
-            children = process.children(recursive=True)
-            processes.extend(children)
             for child in reversed(children):
                 try:
                     child.terminate()
@@ -524,8 +523,13 @@ def stop_tracked_dashboard(config_dir: str, pid: int) -> None:
         if _is_pid_alive(pid):
             raise
     _, alive = psutil.wait_procs(processes, timeout=3)
-    if alive:
-        raise OSError("the tracked dashboard did not finish stopping")
+    for process in alive:
+        try:
+            # A parent may leave an exited dashboard in the process table.
+            if process.status() != psutil.STATUS_ZOMBIE:
+                raise OSError("the tracked dashboard did not finish stopping")
+        except psutil.NoSuchProcess:
+            continue
     remove_dashboard_pid(config_dir)
 
 

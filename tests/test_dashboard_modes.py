@@ -105,6 +105,34 @@ def test_stop_refuses_reused_pid_without_signaling_it(monkeypatch, tmp_path):
     kill.assert_not_called()
 
 
+@pytest.mark.parametrize(
+    "final_status", [setup.psutil.STATUS_ZOMBIE, setup.psutil.STATUS_RUNNING]
+)
+def test_stop_only_reports_a_dashboard_that_remains_active(
+    monkeypatch, tmp_path, final_status
+):
+    cfg = str(tmp_path)
+    setup.write_dashboard_pid(cfg, 101)
+    monkeypatch.setattr(setup, "_is_pid_alive", lambda pid: True)
+    dashboard = Mock()
+    dashboard.cmdline.return_value = ["Money4Band", "dashboard", "serve"]
+    dashboard.children.return_value = []
+    dashboard.status.return_value = final_status
+    monkeypatch.setattr(setup.psutil, "Process", Mock(return_value=dashboard))
+    monkeypatch.setattr("os.kill", Mock())
+    monkeypatch.setattr(
+        setup.psutil, "wait_procs", Mock(return_value=([], [dashboard]))
+    )
+
+    if final_status == setup.psutil.STATUS_RUNNING:
+        with pytest.raises(OSError, match="did not finish stopping"):
+            setup.stop_tracked_dashboard(cfg, 101)
+        assert setup.read_dashboard_pid(cfg) == 101
+    else:
+        setup.stop_tracked_dashboard(cfg, 101)
+        assert setup.read_dashboard_pid(cfg) is None
+
+
 def test_manual_dashboard_survives_launcher_exit(monkeypatch, tmp_path):
     import main
 
