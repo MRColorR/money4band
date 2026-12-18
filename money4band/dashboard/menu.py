@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import logging
 import os
-import signal as sig
 import time
 
 from colorama import Fore, Style
@@ -37,45 +36,142 @@ def _get_port(user_config_path: str) -> int:
 # ------------------------------------------------------------------
 
 
-def _action_start_foreground(
+def _launch_dashboard(
+    config_dir: str,
+    *,
+    host: str,
+    port: int,
+    user_file: str,
+    m4b_file: str,
+) -> bool:
+    from money4band.api.server import configure, find_dashboard_port
+    from money4band.dashboard.setup import (
+        dashboard_mode,
+        ensure_api_key_on_disk,
+        print_dashboard_status,
+        read_dashboard_binding,
+        read_dashboard_pid,
+        spawn_dashboard_background,
+        write_dashboard_owner,
+    )
+
+    configure(config_dir, base_dir=_BASE_DIR, user_file=user_file, m4b_file=m4b_file)
+    key = ensure_api_key_on_disk(config_dir, user_file=user_file)
+    if dashboard_mode(host) == "web-exposed" and not key:
+        print("Could not save an API key. Dashboard exposure was canceled.")
+        return False
+
+    try:
+        port = find_dashboard_port(port, host=host)
+        pid = spawn_dashboard_background(
+            config_dir,
+            _BASE_DIR,
+            host=host,
+            port=port,
+            user_file=user_file,
+            m4b_file=m4b_file,
+        )
+    except (OSError, RuntimeError, ValueError) as exc:
+        print(f"Could not start Dashboard + API: {exc}")
+        return False
+
+    print("Waiting for Dashboard + API to start...", flush=True)
+    for _ in range(40):
+        if read_dashboard_pid(config_dir) != pid:
+            break
+        binding = read_dashboard_binding(config_dir, pid, live_only=True)
+        if binding:
+            write_dashboard_owner(
+                config_dir, "manual", pid=pid, host=binding[0], port=binding[1]
+            )
+            print_dashboard_status(config_dir, user_file=user_file)
+            if dashboard_mode(binding[0]) == "web-exposed":
+                print(
+                    "From another device, use this machine's IP address and the API key."
+                )
+            return True
+        time.sleep(0.2)
+
+    print("Dashboard + API could not confirm its listener.")
+    if read_dashboard_pid(config_dir) == pid:
+        _action_stop(config_dir)
+    return False
+
+
+def _action_stop(config_dir: str) -> bool:
+    from money4band.dashboard.setup import stop_dashboard_with_status
+
+    return stop_dashboard_with_status(config_dir)
+
+
+def _switch_dashboard_mode(
     config_dir: str,
     port: int,
     *,
-    user_file: str = "user-config.json",
-    m4b_file: str = "m4b-config.json",
+    host: str | None,
+    user_file: str,
+    m4b_file: str,
 ) -> None:
-    from money4band.api.server import configure, find_dashboard_port, start_server
     from money4band.dashboard.setup import (
-        ensure_api_key_on_disk,
+        dashboard_mode,
+        print_dashboard_status,
+        read_dashboard_binding,
+        read_dashboard_owner,
         read_dashboard_pid,
-        set_dashboard_state,
     )
+    from money4band.ui.prompt import ask_question_yn
 
-    existing = read_dashboard_pid(config_dir)
-    if existing:
-        from money4band.dashboard.setup import print_dashboard_status
+    with installation_mutation(os.path.join(config_dir, user_file)):
+        pid = read_dashboard_pid(config_dir)
+        previous = read_dashboard_binding(config_dir, pid) if pid else None
+        previous_owner = read_dashboard_owner(config_dir) if pid else None
 
-        print(
-            f"{Fore.YELLOW}Dashboard + API is already running "
-            f"(PID {existing}).{Style.RESET_ALL}"
-        )
-        print_dashboard_status(config_dir)
-        return
+        if host is None:
+            # Restart keeps the current bind; only an explicit mode choice can change it.
+            if pid and previous is None:
+                print(
+                    "The current binding is unknown. Choose local-only or web-exposed."
+                )
+                return
+            host = previous[0] if previous else "127.0.0.1"
+        elif previous and dashboard_mode(previous[0]) == dashboard_mode(host):
+            if previous_owner == "manual":
+                print_dashboard_status(config_dir, user_file=user_file)
+                return
+            # Recreate an auto-started dashboard as a persistent background process.
 
-    configure(config_dir, base_dir=_BASE_DIR, user_file=user_file, m4b_file=m4b_file)
-    port = find_dashboard_port(port)
-    api_key = ensure_api_key_on_disk(config_dir, user_file=user_file)
-    set_dashboard_state(config_dir, enabled=True, port=port, user_file=user_file)
+        if dashboard_mode(host) == "web-exposed" and not ask_question_yn(
+            "Expose Dashboard + API to the network? Remote access uses the dashboard API key",
+            default=False,
+        ):
+            return
 
-    print(
-        f"{Fore.GREEN}Starting M4B Dashboard + API on 127.0.0.1:{port}...{Style.RESET_ALL}"
-    )
-    print(f"  Dashboard: http://localhost:{port}/")
-    print(f"  API docs:  http://localhost:{port}/api/docs")
-    if api_key:
-        print(f"  API key:   {api_key}")
-    print(f"{Fore.YELLOW}Press Ctrl+C to stop.{Style.RESET_ALL}")
-    start_server(host="127.0.0.1", port=port)
+        if pid and not _action_stop(config_dir):
+            return
+
+        if _launch_dashboard(
+            config_dir,
+            host=host,
+            port=previous[1] if previous else port,
+            user_file=user_file,
+            m4b_file=m4b_file,
+        ):
+            return
+
+        if previous and read_dashboard_pid(config_dir) in (None, pid):
+            print("Trying to restore the previous dashboard binding.")
+            if not _launch_dashboard(
+                config_dir,
+                host=previous[0],
+                port=previous[1],
+                user_file=user_file,
+                m4b_file=m4b_file,
+            ):
+                print("The previous dashboard could not be restored.")
+            elif previous_owner == "auto":
+                from money4band.dashboard.setup import restore_auto_dashboard_ownership
+
+                restore_auto_dashboard_ownership(config_dir)
 
 
 def _action_start_background(
@@ -85,80 +181,9 @@ def _action_start_background(
     user_file: str = "user-config.json",
     m4b_file: str = "m4b-config.json",
 ) -> None:
-    from money4band.api.server import configure, find_dashboard_port
-    from money4band.dashboard.setup import (
-        ensure_api_key_on_disk,
-        read_dashboard_pid,
-        set_dashboard_state,
+    _switch_dashboard_mode(
+        config_dir, port, host="127.0.0.1", user_file=user_file, m4b_file=m4b_file
     )
-
-    configure(config_dir, base_dir=_BASE_DIR, user_file=user_file, m4b_file=m4b_file)
-
-    existing = read_dashboard_pid(config_dir)
-    if existing:
-        print(
-            f"{Fore.YELLOW}Dashboard + API already running (PID {existing}).  "
-            f"Stop it first.{Style.RESET_ALL}"
-        )
-        return
-
-    port = find_dashboard_port(port)
-    api_key = ensure_api_key_on_disk(config_dir, user_file=user_file)
-    set_dashboard_state(config_dir, enabled=True, port=port, user_file=user_file)
-
-    from money4band.dashboard.setup import spawn_dashboard_background
-
-    pid = spawn_dashboard_background(
-        config_dir, _BASE_DIR, port=port, user_file=user_file, m4b_file=m4b_file
-    )
-
-    from money4band.network.networker import is_port_in_use
-
-    print(
-        f"{Fore.CYAN}Waiting for dashboard to start...{Style.RESET_ALL}",
-        end="",
-        flush=True,
-    )
-    started = False
-    for _ in range(15):
-        time.sleep(0.2)
-        if is_port_in_use(port):
-            started = True
-            break
-        print(".", end="", flush=True)
-
-    if started:
-        print(
-            f"\n{Fore.GREEN}Dashboard + API running in background "
-            f"(PID {pid}).{Style.RESET_ALL}"
-        )
-        print(f"  Dashboard: http://localhost:{port}/")
-        print(f"  API docs:  http://localhost:{port}/api/docs")
-        if api_key:
-            print(f"  API key:   {api_key}")
-    else:
-        print(
-            f"\n{Fore.YELLOW}Dashboard + API spawned (PID {pid}) but port "
-            f"{port} not yet responding.{Style.RESET_ALL}"
-        )
-
-
-def _action_stop(config_dir: str) -> None:
-    from money4band.dashboard.setup import (
-        read_dashboard_pid,
-        remove_dashboard_pid,
-    )
-
-    pid = read_dashboard_pid(config_dir)
-    if pid is None:
-        print(f"{Fore.YELLOW}No running Dashboard + API found.{Style.RESET_ALL}")
-        return
-    try:
-        os.kill(pid, sig.SIGTERM)
-        print(f"{Fore.GREEN}Dashboard + API (PID {pid}) stopped.{Style.RESET_ALL}")
-    except OSError as exc:
-        print(f"{Fore.RED}Failed to stop PID {pid}: {exc}{Style.RESET_ALL}")
-    remove_dashboard_pid(config_dir)
 
 
 def _action_restart(
@@ -168,9 +193,9 @@ def _action_restart(
     user_file: str = "user-config.json",
     m4b_file: str = "m4b-config.json",
 ) -> None:
-    _action_stop(config_dir)
-    time.sleep(0.5)
-    _action_start_background(config_dir, port, user_file=user_file, m4b_file=m4b_file)
+    _switch_dashboard_mode(
+        config_dir, port, host=None, user_file=user_file, m4b_file=m4b_file
+    )
 
 
 def _action_start_background_web(
@@ -180,89 +205,10 @@ def _action_start_background_web(
     user_file: str = "user-config.json",
     m4b_file: str = "m4b-config.json",
 ) -> None:
-    from money4band.api.server import configure, find_dashboard_port
-    from money4band.dashboard.setup import (
-        ensure_api_key_on_disk,
-        read_dashboard_pid,
-        regenerate_api_key_on_disk,
-        set_dashboard_state,
-    )
-
-    configure(config_dir, base_dir=_BASE_DIR, user_file=user_file, m4b_file=m4b_file)
-
-    existing = read_dashboard_pid(config_dir)
-    if existing:
-        print(
-            f"{Fore.YELLOW}Dashboard + API already running (PID {existing}).  "
-            f"Stop it first.{Style.RESET_ALL}"
-        )
-        return
-
-    port = find_dashboard_port(port)
-    api_key = ensure_api_key_on_disk(config_dir, user_file=user_file)
-    if not api_key:
-        print(
-            f"{Fore.YELLOW}No API key found - generating one automatically."
-            f"{Style.RESET_ALL}"
-        )
-        api_key = regenerate_api_key_on_disk(config_dir, user_file=user_file)
-    set_dashboard_state(config_dir, enabled=True, port=port, user_file=user_file)
-
-    # Intentional LAN exposure; every request requires the Bearer API key.
     host = "0.0.0.0"  # noqa: S104 # nosec B104
-    print(
-        f"{Fore.YELLOW}WARNING: Dashboard will be reachable from the "
-        f"network ({host}).{Style.RESET_ALL}"
+    _switch_dashboard_mode(
+        config_dir, port, host=host, user_file=user_file, m4b_file=m4b_file
     )
-    print("  All API requests require the Bearer token.  Keep your API key secret.")
-
-    from money4band.dashboard.setup import spawn_dashboard_background
-
-    pid = spawn_dashboard_background(
-        config_dir,
-        _BASE_DIR,
-        host=host,
-        port=port,
-        user_file=user_file,
-        m4b_file=m4b_file,
-    )
-
-    from money4band.network.networker import is_port_in_use
-
-    print(
-        f"{Fore.CYAN}Waiting for dashboard to start...{Style.RESET_ALL}",
-        end="",
-        flush=True,
-    )
-    started = False
-    for _ in range(15):
-        time.sleep(0.2)
-        if is_port_in_use(port):
-            started = True
-            break
-        print(".", end="", flush=True)
-
-    if started:
-        print(
-            f"\n{Fore.GREEN}Dashboard + API running in background "
-            f"(PID {pid}), web-exposed.{Style.RESET_ALL}"
-        )
-        print(f"  Dashboard: http://localhost:{port}/")
-        print(f"  API docs:  http://localhost:{port}/api/docs")
-        print("  From another device, use this machine's IP address in the URL.")
-        if api_key:
-            print(f"  API key:   {api_key}")
-    else:
-        print(
-            f"\n{Fore.YELLOW}Dashboard + API spawned (PID {pid}) but port "
-            f"{port} not yet responding.{Style.RESET_ALL}"
-        )
-
-
-def _action_status(config_dir: str) -> None:
-    from money4band.dashboard.setup import print_dashboard_status
-
-    print_dashboard_status(config_dir)
 
 
 def _action_show_key(config_dir: str, *, user_file: str = "user-config.json") -> None:
@@ -316,9 +262,8 @@ def _action_toggle_autostart(
 # ------------------------------------------------------------------
 
 _MENU_ITEMS = [
-    ("Start Dashboard + API (foreground)", "foreground"),
-    ("Start Dashboard + API (background)", "background"),
-    ("Start Dashboard + API (web-exposed)", "background_web"),
+    ("Start Dashboard + API (local-only, background)", "local"),
+    ("Start Dashboard + API (web-exposed, background)", "web"),
     ("Stop Dashboard + API", "stop"),
     ("Restart Dashboard + API", "restart"),
     ("Toggle auto-start on M4B launch", "toggle_autostart"),
@@ -346,7 +291,7 @@ def _dashboard_menu(
         )
         from money4band.dashboard.setup import print_dashboard_status
 
-        print_dashboard_status(config_dir)
+        print_dashboard_status(config_dir, user_file=user_file)
         print(
             f"{Fore.GREEN}----------------------------------------------{Style.RESET_ALL}"
         )
@@ -374,17 +319,12 @@ def _dashboard_menu(
         action = _MENU_ITEMS[idx][1]
 
         try:
-            if action == "foreground":
-                _action_start_foreground(
-                    config_dir, port, user_file=user_file, m4b_file=m4b_file
-                )
-                input("\nPress Enter to go back...")
-            elif action == "background":
+            if action == "local":
                 _action_start_background(
                     config_dir, port, user_file=user_file, m4b_file=m4b_file
                 )
                 input("\nPress Enter to go back...")
-            elif action == "background_web":
+            elif action == "web":
                 _action_start_background_web(
                     config_dir, port, user_file=user_file, m4b_file=m4b_file
                 )
@@ -401,7 +341,7 @@ def _dashboard_menu(
                 _action_toggle_autostart(config_dir, user_file=user_file)
                 input("\nPress Enter to go back...")
             elif action == "status":
-                _action_status(config_dir)
+                print_dashboard_status(config_dir, user_file=user_file)
                 input("\nPress Enter to go back...")
             elif action == "show_key":
                 _action_show_key(config_dir, user_file=user_file)

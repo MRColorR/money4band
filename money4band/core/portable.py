@@ -8,10 +8,11 @@ import re
 import shutil
 import stat
 import subprocess
+import sys
 import tarfile
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
-from typing import IO
+from typing import IO, Literal
 from uuid import uuid4
 from zipfile import ZIP_DEFLATED, ZipFile
 
@@ -53,8 +54,23 @@ def _docker(*args, stdin=None, stdout=None) -> str:
 
 
 def _projects(base: Path) -> list[str]:
-    configs = [base / "config/m4b-config.json"]
-    configs.extend(sorted(base.glob("m4b_proxy_instances/*/m4b-config.json")))
+    from money4band.docker.helper import (
+        local_proxy_directories,
+        require_local_deployment_path,
+    )
+
+    base = base.resolve()
+    main_config = base / "config/m4b-config.json"
+    require_local_deployment_path(main_config)
+    require_local_deployment_path(base / "config/user-config.json")
+    configs = [main_config]
+    configs.extend(
+        config
+        for directory in local_proxy_directories(
+            base / "m4b_proxy_instances", reject_unsafe=True
+        )
+        if (config := directory / "m4b-config.json").is_file()
+    )
     names = []
     for path in configs:
         config = json.loads(path.read_text(encoding="utf-8-sig"))
@@ -198,13 +214,51 @@ def _check_encryption(base: Path, key: Path) -> None:
             ) from exc
 
 
+def run_portable_operation(
+    base: Path,
+    project_config: Path,
+    user_config: Path,
+    archive: Path,
+    *,
+    operation: Literal["backup", "restore"],
+    dashboard_pid: int | None = None,
+) -> None:
+    """Apply the same paths and locking rules for CLI, menu and API."""
+    from money4band.core.mutation import installation_mutation
+    from money4band.core.paths import get_m4b_data_dir
+
+    base = base.resolve()
+    if (project_config.resolve(), user_config.resolve()) != (
+        base / "config/m4b-config.json",
+        base / "config/user-config.json",
+    ):
+        raise ValueError(
+            "Portable backups currently use the standard M4B config directory and filenames."
+        )
+    archive = archive.expanduser().resolve()
+    with installation_mutation(user_config):
+        if operation == "backup":
+            export_installation(base, get_m4b_data_dir(), archive)
+            return
+        custom_runtime = os.environ.get("M4B_DATA_DIR")
+        if (
+            custom_runtime
+            and Path(custom_runtime).expanduser().resolve() != base / ".m4b"
+        ):
+            raise ValueError(
+                "Unset M4B_DATA_DIR before restoring into the installation's .m4b directory."
+            )
+        restore_installation(base, archive, dashboard_pid=dashboard_pid)
+
+
 def export_installation(base: Path, runtime: Path, destination: Path) -> None:
     """Write all managed installation state to a fresh archive."""
+    base = base.resolve()
     destination = destination.resolve()
     if not (base / "config/user-config.json").is_file():
         raise ValueError("Run setup before exporting this installation.")
-    _check_encryption(base, runtime / "master.key")
     projects = _projects(base)
+    _check_encryption(base, runtime / "master.key")
     _assert_quiescent(projects)
     from money4band.docker.app_state import preserve_legacy_app_state
     from money4band.docker.helper import compose_project_conflicts
@@ -340,14 +394,28 @@ def _extract_files(archive: ZipFile, staging: Path) -> None:
         destination.chmod(mode)
 
 
-def restore_installation(base: Path, source: Path) -> None:
+def _is_own_dashboard_marker(path: Path, pid: int | None) -> bool:
+    if pid != os.getpid() or _is_link(path):
+        return False
+    try:
+        recorded = int(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return False
+    # A frozen background server is launched through the PyInstaller parent.
+    return recorded == pid or (
+        getattr(sys, "frozen", False) and recorded == os.getppid()
+    )
+
+
+def restore_installation(
+    base: Path, source: Path, *, dashboard_pid: int | None = None
+) -> None:
     """Restore into a fresh installation without overwriting existing state."""
     runtime = base / ".m4b"
-    occupied = [
-        base / "config/user-config.json",
-        base / "config/.dashboard.pid",
-        base / ".env",
-    ]
+    occupied = [base / "config/user-config.json", base / ".env"]
+    pid_file = base / "config/.dashboard.pid"
+    if not _is_own_dashboard_marker(pid_file, dashboard_pid):
+        occupied.append(pid_file)
     occupied += [base / name for name in _ROOTS if name != "config"]
     occupied += [runtime / name for name in _RUNTIME]
     if any(path.exists() or _is_link(path) for path in occupied):

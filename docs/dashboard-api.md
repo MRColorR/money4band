@@ -34,19 +34,20 @@ m4b dashboard restart
 # Web-exposed (accessible from other devices)
 m4b dashboard restart --host 0.0.0.0
 
-# Auto-start with any command
-m4b --dashboard true stack start
+# Enable dashboard auto-start and open the interactive menu
+m4b --dashboard true
 ```
 
 ### From Interactive Menu
 
-Choose **M4B Dashboard and APIs**, then select **Start Dashboard + API**
-in foreground, background, or web-exposed mode. Use **Restart Dashboard + API**
-to restart it.
+Choose **M4B Dashboard and APIs**, then select **Start Dashboard + API
+(local-only)** or **Start Dashboard + API (web-exposed)**. Both run in the
+background. Selecting a different mode restarts the dashboard with the new
+binding. The Docker stacks keep running.
 
 ### Auto-Start
 
-Enable auto-start so the dashboard launches whenever you run any M4B command:
+Enable auto-start so the dashboard launches when you open the interactive menu:
 
 ```bash
 m4b dashboard enable
@@ -62,8 +63,8 @@ Once started, the dashboard is available at:
 http://localhost:8088
 ```
 
-Use `m4b dashboard status` to see whether the background server is running
-and which port it selected. With web-exposed mode, open the printed localhost
+The overview reports the access mode from the API. Use
+`m4b dashboard status` to see the running mode and selected port from the CLI. With web-exposed mode, open the printed localhost
 URL on the host itself. On another device, substitute the host's reachable IP
 address and keep the port.
 
@@ -122,7 +123,7 @@ restarting a background server.
 
 | Method | Endpoint | Description |
 |--------|----------|-------------|
-| `GET` | `/api/status` | Container status + Docker availability |
+| `GET` | `/api/status` | Scoped container status, Docker availability, dashboard access mode and ownership warnings |
 | `GET` | `/api/health` | Health check results for all containers |
 | `GET` | `/api/stats` | CPU & memory usage per container |
 | `POST` | `/api/action/{container}/{action}` | Start / stop / restart a container |
@@ -142,6 +143,32 @@ restarting a background server.
 |--------|----------|-------------|
 | `GET` | `/api/config/dashboard` | Dashboard auto-start status, port, and running state |
 | `PUT` | `/api/config/dashboard` | Update dashboard auto-start (`enabled`) and/or `port` |
+
+### Portable backups and rollback
+
+Open the dashboard on the Money4Band host. In **Portable backups**, create and
+download an archive from a stopped installation. To restore, start the
+dashboard in a fresh installation before setup, select the ZIP, and confirm.
+Restart the dashboard afterwards to load the restored settings and API key.
+Review the setup and regenerate files before starting the stack. The archive
+includes credentials, their key, and managed Docker volume data. Keep it private.
+The ordinary config backup endpoints are unchanged.
+
+The portable endpoints accept direct loopback requests. A conflict with
+running containers, existing saved state, or an already present Docker volume
+returns HTTP 409. Restore uses the ZIP as the request body.
+
+| Method | Endpoint | Operation |
+|--------|----------|-----------|
+| `GET` | `/api/backups/portable` | List local portable archives |
+| `POST` | `/api/backups/portable` | Create an archive and return its name and size |
+| `GET` | `/api/backups/portable/{name}` | Download the archive as a ZIP |
+| `POST` | `/api/backups/portable/restore` | Restore a ZIP sent as `application/zip` |
+
+For rollback, choose **Roll back to release** in the dashboard or send
+`{"version":"5.1.2"}` to `POST /api/update/apply` directly from localhost. Check that the
+saved configuration works with the selected release and restart Money4Band
+after the update applies.
 
 ### Everything else
 

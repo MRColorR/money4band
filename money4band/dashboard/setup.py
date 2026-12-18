@@ -2,10 +2,13 @@ from __future__ import annotations
 
 """Dashboard setup, API-key management, and PID helpers for M4B."""
 
+import ipaddress
+import json
 import logging
 import secrets
 from typing import Any
 
+import psutil
 from colorama import Fore, Style
 
 from money4band.core.mutation import InstallationBusyError, installation_mutation
@@ -16,21 +19,22 @@ logger = logging.getLogger(__name__)
 DEFAULT_DASHBOARD_PORT = 8088
 
 
-def print_dashboard_status(config_dir: str) -> None:
+def print_dashboard_status(
+    config_dir: str, *, user_file: str = "user-config.json"
+) -> None:
     """Print a one-line dashboard status summary (running/stopped + auto-start)."""
     import os
 
     from money4band.core.loader import load_json_config
 
     pid = read_dashboard_pid(config_dir)
-    user_cfg_path = os.path.join(config_dir, "user-config.json")
+    user_cfg_path = os.path.join(config_dir, user_file)
     try:
         cfg = load_json_config(user_cfg_path)
         dash = cfg.get("m4b_dashboard", {})
     except Exception:  # noqa: BLE001
         dash = {}
 
-    port = dash.get("port", DEFAULT_DASHBOARD_PORT)
     autostart = dash.get("enabled", True)
     autostart_tag = (
         f"{Fore.GREEN}on{Style.RESET_ALL}"
@@ -39,12 +43,19 @@ def print_dashboard_status(config_dir: str) -> None:
     )
 
     if pid:
+        binding = read_dashboard_binding(config_dir, pid)
+        listening = (
+            f" on port {binding[1]} ({dashboard_mode(binding[0])})"
+            if binding
+            else " (binding unknown)"
+        )
         print(
             f"  {Fore.GREEN}* Dashboard + API running{Style.RESET_ALL} "
-            f"(PID {pid}) on port {port}  "
-            f"[auto-start: {autostart_tag}]"
+            f"(PID {pid}){listening}  [auto-start: {autostart_tag}]"
         )
-        print(f"    http://localhost:{port}/  |  http://localhost:{port}/api/docs")
+        if binding:
+            url = dashboard_url(*binding)
+            print(f"    {url}/  |  {url}/api/docs")
     else:
         print(
             f"  {Fore.YELLOW}o Dashboard + API stopped{Style.RESET_ALL}  "
@@ -220,28 +231,101 @@ def dashboard_owner_file(config_dir: str) -> str:
     return os.path.join(config_dir, ".dashboard.owner")
 
 
-def write_dashboard_owner(config_dir: str, owner: str) -> None:
-    """Persist the dashboard owner tag (``auto`` or ``manual``)."""
+def write_dashboard_owner(
+    config_dir: str,
+    owner: str,
+    *,
+    pid: int | None = None,
+    host: str | None = None,
+    port: int | None = None,
+) -> None:
+    """Persist the owner and requested binding for this dashboard PID."""
     try:
         with open(dashboard_owner_file(config_dir), "w") as f:
             f.write(owner)
+            if pid is not None and host is not None and port is not None:
+                f.write("\n" + json.dumps([pid, host, port]))
     except OSError:
         logger.debug("Could not write dashboard owner file", exc_info=True)
 
 
 def read_dashboard_owner(config_dir: str) -> str | None:
-    """Return the dashboard owner tag, or ``None`` if not recorded."""
-    import os
-
-    path = dashboard_owner_file(config_dir)
-    if not os.path.isfile(path):
-        return None
+    """Return the dashboard owner tag, or None if not recorded."""
     try:
-        with open(path) as f:
-            value = f.read().strip()
+        with open(dashboard_owner_file(config_dir)) as f:
+            return f.readline().strip() or None
     except OSError:
         return None
-    return value or None
+
+
+def _dashboard_listeners(pid: int) -> list[tuple[str, int]]:
+    """Find listening sockets owned by the tracked dashboard process tree."""
+    try:
+        process = psutil.Process(pid)
+        processes = [process, *process.children(recursive=True)]
+    except psutil.Error:
+        return []
+    listeners: set[tuple[str, int]] = set()
+    for process in processes:
+        try:
+            listeners.update(
+                (conn.laddr.ip, conn.laddr.port)
+                for conn in process.net_connections(kind="tcp")
+                if conn.status == psutil.CONN_LISTEN and conn.laddr
+            )
+        except psutil.Error:
+            continue
+    return sorted(listeners)
+
+
+def dashboard_mode(host: str) -> str:
+    """Describe whether the listening address permits remote connections."""
+    if host.lower() == "localhost":
+        return "local-only"
+    try:
+        address = ipaddress.ip_address(host)
+    except ValueError:
+        return "web-exposed"
+    return "local-only" if address.is_loopback else "web-exposed"
+
+
+def dashboard_url(host: str, port: int) -> str:
+    """Return an address usable from the dashboard's host machine."""
+    if dashboard_mode(host) == "local-only" or host in ("0.0.0.0", "::"):  # nosec B104
+        host = "localhost"
+    elif ":" in host:
+        host = f"[{host}]"
+    return f"http://{host}:{port}"
+
+
+def _recorded_dashboard_binding(config_dir: str, pid: int) -> tuple[str, int] | None:
+    try:
+        with open(dashboard_owner_file(config_dir)) as f:
+            f.readline()
+            saved_pid, host, port = json.loads(f.readline())
+        if (
+            saved_pid == pid
+            and isinstance(host, str)
+            and type(port) is int
+            and 0 < port < 65536
+        ):
+            return host, port
+    except (OSError, ValueError, TypeError):
+        pass
+    return None
+
+
+def read_dashboard_binding(
+    config_dir: str, pid: int, *, live_only: bool = False
+) -> tuple[str, int] | None:
+    """Report the actual listener when visible, including for old PID files."""
+    recorded = _recorded_dashboard_binding(config_dir, pid)
+    listeners = _dashboard_listeners(pid)
+    if len(listeners) == 1:
+        return listeners[0]
+    if recorded in listeners:
+        return recorded
+    return None if live_only or listeners else recorded
 
 
 def remove_dashboard_owner(config_dir: str) -> None:
@@ -292,7 +376,7 @@ def read_dashboard_pid(config_dir: str) -> int | None:
             pid = int(f.read().strip())
     except (ValueError, OSError):
         return None
-    if _is_pid_alive(pid):
+    if pid > 0 and _is_pid_alive(pid):
         return pid
     # Stale PID file - process is gone, clean up.
     try:
@@ -365,6 +449,69 @@ def remove_dashboard_pid(config_dir: str) -> None:
     remove_dashboard_owner(config_dir)
 
 
+def stop_tracked_dashboard(config_dir: str, pid: int) -> None:
+    """Stop the selected dashboard and remove its runtime records."""
+    import os
+    import signal
+    import sys
+
+    if pid <= 0 or read_dashboard_pid(config_dir) != pid:
+        return
+    processes: list[psutil.Process] = []
+    try:
+        process = psutil.Process(pid)
+        command = process.cmdline()
+        is_dashboard = any(
+            argument.startswith(
+                "from money4band.api.server import configure, start_server; "
+            )
+            for argument in command
+        ) or any(
+            command[index : index + 2] == ["dashboard", "serve"]
+            for index in range(len(command) - 1)
+        )
+        if not is_dashboard:
+            raise OSError("the tracked PID belongs to another process")
+        processes = [process]
+        if sys.platform == "win32":
+            # PyInstaller's Windows bootloader otherwise leaves its server child alive.
+            children = process.children(recursive=True)
+            processes.extend(children)
+            for child in reversed(children):
+                try:
+                    child.terminate()
+                except psutil.NoSuchProcess:
+                    continue
+    except psutil.NoSuchProcess:
+        pass
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except ProcessLookupError:
+        pass
+    except PermissionError:
+        if _is_pid_alive(pid):
+            raise
+    _, alive = psutil.wait_procs(processes, timeout=3)
+    if alive:
+        raise OSError("the tracked dashboard did not finish stopping")
+    remove_dashboard_pid(config_dir)
+
+
+def stop_dashboard_with_status(config_dir: str) -> bool:
+    """Stop the background dashboard and print the outcome for CLI callers."""
+    pid = read_dashboard_pid(config_dir)
+    if pid is None:
+        print(f"{Fore.YELLOW}No running Dashboard + API found.{Style.RESET_ALL}")
+        return True
+    try:
+        stop_tracked_dashboard(config_dir, pid)
+    except (OSError, psutil.Error) as exc:
+        print(f"{Fore.RED}Failed to stop PID {pid}: {exc}{Style.RESET_ALL}")
+        return False
+    print(f"{Fore.GREEN}Dashboard + API (PID {pid}) stopped.{Style.RESET_ALL}")
+    return True
+
+
 def spawn_dashboard_background(
     config_dir: str,
     base_dir: str,
@@ -378,7 +525,7 @@ def spawn_dashboard_background(
     """Spawn the dashboard in a detached background process (cross-platform).
 
     Returns the PID of the spawned process.  Handles Windows
-    ``DETACHED_PROCESS`` and POSIX ``start_new_session`` transparently
+    ``CREATE_NO_WINDOW`` and POSIX ``start_new_session`` transparently
     so callers don't need platform-specific code.
 
     *owner* is recorded in a sidecar file so the lifecycle hooks know
@@ -430,14 +577,18 @@ def spawn_dashboard_background(
     ):
         env.pop(pyi_var, None)
 
+    if getattr(sys, "frozen", False):
+        env["PYINSTALLER_RESET_ENVIRONMENT"] = "1"
+
     popen_kwargs: dict = {
+        "stdin": subprocess.DEVNULL,
         "stdout": subprocess.DEVNULL,
         "stderr": subprocess.DEVNULL,
         "env": env,
     }
     if sys.platform == "win32":
         popen_kwargs["creationflags"] = (
-            subprocess.DETACHED_PROCESS  # type: ignore[attr-defined]
+            subprocess.CREATE_NO_WINDOW  # type: ignore[attr-defined]
             | subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]
         )
     else:
@@ -445,7 +596,7 @@ def spawn_dashboard_background(
 
     proc = subprocess.Popen(cmd, **popen_kwargs)  # noqa: S603
     write_dashboard_pid(config_dir, proc.pid)
-    write_dashboard_owner(config_dir, owner)
+    write_dashboard_owner(config_dir, owner, pid=proc.pid, host=host, port=port)
     return proc.pid
 
 
@@ -573,6 +724,22 @@ def auto_start_dashboard(
 
 
 _CLEANUP_REGISTERED = False
+_AUTO_DASHBOARDS: dict[str, int] = {}
+
+
+def restore_auto_dashboard_ownership(config_dir: str) -> None:
+    """Preserve session ownership when an auto-started dashboard is restored."""
+    pid = read_dashboard_pid(config_dir)
+    if pid is None:
+        return
+    binding = read_dashboard_binding(config_dir, pid)
+    if binding:
+        write_dashboard_owner(
+            config_dir, "auto", pid=pid, host=binding[0], port=binding[1]
+        )
+    else:
+        write_dashboard_owner(config_dir, "auto")
+    _register_auto_dashboard_cleanup(config_dir, pid)
 
 
 def _register_auto_dashboard_cleanup(config_dir: str, pid: int) -> None:
@@ -585,6 +752,7 @@ def _register_auto_dashboard_cleanup(config_dir: str, pid: int) -> None:
     tagged ``owner=manual`` and survive.
     """
     global _CLEANUP_REGISTERED
+    _AUTO_DASHBOARDS[config_dir] = pid
     if _CLEANUP_REGISTERED:
         return
     _CLEANUP_REGISTERED = True
@@ -593,21 +761,14 @@ def _register_auto_dashboard_cleanup(config_dir: str, pid: int) -> None:
     import signal as _signal
 
     def _shutdown(*_args: object) -> None:
-        # Re-read the owner; user may have promoted it via "dashboard stop"
-        # then "dashboard start -b" within the same session.
-        owner = read_dashboard_owner(config_dir)
-        if owner != "auto":
-            return
-        current_pid = read_dashboard_pid(config_dir)
-        if current_pid is None or current_pid != pid:
-            return
-        try:
-            import os
-
-            os.kill(pid, _signal.SIGTERM)
-        except OSError:
-            pass
-        remove_dashboard_pid(config_dir)
+        for current_config, expected_pid in _AUTO_DASHBOARDS.items():
+            # A manual start can replace the original session-owned process.
+            if read_dashboard_owner(current_config) != "auto":
+                continue
+            try:
+                stop_tracked_dashboard(current_config, expected_pid)
+            except (OSError, psutil.Error):
+                logger.debug("Could not stop auto-started dashboard", exc_info=True)
 
     atexit.register(_shutdown)
 

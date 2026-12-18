@@ -92,17 +92,22 @@ def _start_args(paths: ConfigPaths) -> dict[str, Any]:
 
 def _check_restart_ownership(paths: ConfigPaths, main_project: str) -> None:
     from money4band.docker.helper import (
+        UnsafeDeploymentPathError,
         compose_project_conflicts,
         get_compose_project_name,
         is_user_root,
+        local_proxy_directories,
     )
 
-    base = Path(paths.base_dir)
+    base = Path(paths.base_dir).resolve()
     projects = {(main_project, base)}
-    instances = (base / "m4b_proxy_instances").glob("*/docker-compose.yaml")
+    try:
+        instances = local_proxy_directories(base / "m4b_proxy_instances")
+    except UnsafeDeploymentPathError as exc:
+        raise HTTPException(409, str(exc)) from exc
     for directory in (
         base,
-        *(compose.parent for compose in instances if compose.is_file()),
+        *(path for path in instances if (path / "docker-compose.yaml").is_file()),
     ):
         name = get_compose_project_name(str(directory / ".env"))
         if name:

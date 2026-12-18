@@ -35,6 +35,7 @@
           <div>
             <h1 id="overview-title" tabindex="-1">Overview</h1>
             <p>Manage your Money4Band stack and check what is running.</p>
+            <p id="dashboard-access" role="status" hidden></p>
           </div>
           <button type="button" id="refresh" class="secondary">Refresh status</button>
         </header>
@@ -61,15 +62,44 @@
           <div id="workload-list" class="workloads" hidden></div>
           <a class="next-action" id="configure-stack" href="#setup" hidden>Set up Money4Band</a>
         </section>
-        <section class="panel update-panel" aria-labelledby="updates-title">
+        <section class="panel inset form-grid" aria-labelledby="updates-title">
           <div>
             <h2 id="updates-title">Money4Band updates</h2>
-            <p id="update-status" role="status">Check for a newer Money4Band release.</p>
+            <p id="update-status" role="status" tabindex="-1">Check for a newer Money4Band release.</p>
           </div>
           <div class="actions">
             <button type="button" class="secondary" id="check-update">Check for updates</button>
             <button type="button" id="install-update" hidden>Install update</button>
           </div>
+          <form id="rollback-form" class="form-grid" novalidate>
+            <label>Release version
+              <input id="rollback-version" type="text" placeholder="5.1.2" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="rollback-help">
+            </label>
+            <p id="rollback-help">Enter an earlier release version. Use the dashboard on the Money4Band host.</p>
+            <div class="actions"><button type="submit" class="secondary" id="rollback-release">Roll back to release</button></div>
+          </form>
+        </section>
+        <section class="panel inset form-grid" aria-labelledby="portable-title">
+          <div>
+            <h2 id="portable-title">Portable backups</h2>
+            <p>Before creating a backup, use <strong>Stop stack</strong> to remove the containers. Your saved settings and volumes are kept.</p>
+            <p>Manage portable backups directly on the Money4Band host.</p>
+            <p><strong>Keep these ZIP files private.</strong> They contain credentials, settings and Docker data.</p>
+          </div>
+          <div class="actions">
+            <button type="button" id="create-portable">Create portable backup</button>
+            <button type="button" class="secondary" id="refresh-portable">Refresh archives</button>
+          </div>
+          <p id="portable-list-status" role="status">Loading portable backups…</p>
+          <ul id="portable-archives" hidden></ul>
+          <form id="portable-restore-form" class="form-grid" novalidate>
+            <label>Portable ZIP file
+              <input id="portable-file" type="file" accept=".zip,application/zip" aria-describedby="portable-restore-help">
+            </label>
+            <p id="portable-restore-help">Restore into a fresh Money4Band installation. Restore does not start the stack.</p>
+            <div class="actions"><button type="submit" class="secondary" id="restore-portable">Restore portable backup</button></div>
+          </form>
+          <p id="portable-status" class="notice" role="status" tabindex="-1" hidden></p>
         </section>
       </section>
       <section id="app-directory" aria-labelledby="directory-title" hidden>
@@ -168,7 +198,7 @@
       </section>
     </main>
   </div>
-  <dialog id="action-dialog" aria-labelledby="action-title">
+  <dialog id="action-dialog" aria-labelledby="action-title" aria-describedby="action-description">
     <form method="dialog">
       <h2 id="action-title">Confirm stack action</h2>
       <p id="action-description"></p>

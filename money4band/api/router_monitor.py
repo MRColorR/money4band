@@ -2,17 +2,68 @@
 
 from __future__ import annotations
 
-import asyncio
-import logging
+import json
+import subprocess
 from typing import Any
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 
 from money4band.api._deps import ConfigPaths, get_paths
 from money4band.api.schemas import ContainerHealth, RestartLoop
+from money4band.docker.monitor import HealthStatus, check_container_health
 
-logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/monitor", tags=["monitor"])
+_UNAVAILABLE = "Docker container monitoring is unavailable."
+_HEALTH_FORMAT = (
+    '{"Id":{{json .Id}},"State":{{json .State}},'
+    '"Config":{"Image":{{json .Config.Image}}},"RestartCount":{{json .RestartCount}}}'
+)
+
+
+async def _scoped_health(
+    paths: ConfigPaths, project: str | None = None
+) -> list[HealthStatus]:
+    from money4band.api.server import _compose_projects, _run_docker, _scoped_containers
+
+    try:
+        projects = _compose_projects(paths)
+        if project is not None:
+            if project not in projects:
+                return []
+            projects = {project: projects[project]}
+        listed, containers, ownership_unverified = await _scoped_containers(projects)
+        if listed.returncode or (ownership_unverified and not containers):
+            raise HTTPException(503, _UNAVAILABLE)
+        names = {
+            container["id"]: container["name"]
+            for container in containers
+            if container["state"] in {"running", "paused", "restarting"}
+        }
+        if not names:
+            return []
+        inspected = await _run_docker(
+            "inspect", "--type", "container", "--format", _HEALTH_FORMAT, *names
+        )
+        if inspected.returncode:
+            raise HTTPException(503, _UNAVAILABLE)
+        details = {
+            entry["Id"]: entry
+            for entry in (json.loads(line) for line in inspected.stdout.splitlines())
+        }
+        if not names.keys() <= details.keys():
+            raise HTTPException(503, _UNAVAILABLE)
+        return [
+            check_container_health(name, info=details[container_id])
+            for container_id, name in names.items()
+        ]
+    except (
+        OSError,
+        subprocess.SubprocessError,
+        ValueError,
+        TypeError,
+        KeyError,
+    ) as exc:
+        raise HTTPException(503, _UNAVAILABLE) from exc
 
 
 @router.get("/health", response_model=list[ContainerHealth])
@@ -21,9 +72,7 @@ async def stack_health(
     paths: ConfigPaths = Depends(get_paths),
 ) -> list[dict[str, Any]]:
     """Return rich health status for all stack containers."""
-    from money4band.docker.monitor import get_stack_health
-
-    statuses = await asyncio.to_thread(get_stack_health, project_filter=project)
+    statuses = await _scoped_health(paths, project)
     return [
         {
             "name": s.name,
@@ -44,9 +93,7 @@ async def restart_loops(
     paths: ConfigPaths = Depends(get_paths),
 ) -> list[dict[str, Any]]:
     """Detect containers stuck in restart loops."""
-    from money4band.docker.monitor import get_stack_health
-
-    statuses = await asyncio.to_thread(get_stack_health)
+    statuses = await _scoped_health(paths)
     loops: list[dict[str, Any]] = []
     for s in statuses:
         if s.restart_count >= threshold:

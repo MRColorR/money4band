@@ -9,11 +9,27 @@ from __future__ import annotations
 
 import os
 import sys
+from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any
 
+from fastapi import Request
+
 from money4band.apps.sources import get_catalog_source
 from money4band.core.loader import load_json_config
+
+
+def is_direct_loopback(
+    request: Request,
+    allowed_hosts: Collection[str] = ("127.0.0.1", "::1"),
+) -> bool:
+    """Identify local API requests without a forwarding context."""
+    return (
+        request.client is not None
+        and request.client.host in allowed_hosts
+        and "forwarded" not in request.headers
+        and "x-forwarded-for" not in request.headers
+    )
 
 
 @dataclass(slots=True)

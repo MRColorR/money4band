@@ -130,6 +130,70 @@ class TestDashboardAPI:
             "Proxy 1",
         ]
 
+    def test_equivalent_absolute_working_directory_is_owned(self, client, tmp_path):
+        nested = tmp_path / "nested"
+        nested.mkdir()
+        docker_output = _row(
+            MAIN_ID, "owned", "managed", "bitping", working_dir=str(nested / "..")
+        )
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = _docker_result(docker_output)
+            data = client.get("/api/status").json()
+
+        assert [row["name"] for row in data["containers"]] == ["owned"]
+        assert not data.get("ownership_unverified")
+        assert data["dashboard_access"] == "local"
+
+    @pytest.mark.parametrize("working_dir", ["", ".", "foreign"])
+    def test_unverified_ownership_is_distinct_from_an_empty_stack(
+        self, client, working_dir
+    ):
+        docker_output = _row(
+            MAIN_ID,
+            "private-container-name",
+            "managed",
+            "bitping",
+            working_dir=working_dir,
+        )
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = _docker_result(docker_output)
+            response = client.get("/api/status")
+
+        data = response.json()
+        assert data["docker_available"]
+        assert data["containers"] == []
+        assert data["ownership_unverified"] is True
+        assert data["warnings"]
+        assert "private-container-name" not in response.text
+
+    def test_foreign_project_does_not_change_empty_status(self, client):
+        with mock.patch("money4band.api.server._run_docker") as run:
+            run.return_value = _docker_result(
+                _row(FOREIGN_ID, "private", "other", "bitping")
+            )
+            response = client.get("/api/status")
+
+        data = response.json()
+        assert data["containers"] == []
+        assert not data.get("ownership_unverified")
+        assert not data.get("warnings")
+        assert "private" not in response.text
+
+    def test_network_access_mode_is_available_when_docker_fails(
+        self, client, monkeypatch
+    ):
+        from money4band.api import server
+
+        monkeypatch.setattr(server, "_exposed", True)
+        monkeypatch.setattr(server, "_api_key", "fixture-key")
+        with mock.patch.object(server, "_run_docker", side_effect=OSError):
+            data = client.get(
+                "/api/status", headers={"Authorization": "Bearer fixture-key"}
+            ).json()
+
+        assert data["docker_available"] is False
+        assert data["dashboard_access"] == "network"
+
     def test_missing_metadata_falls_back_to_configured_project(self, client, tmp_path):
         (tmp_path / ".env.meta").unlink()
         docker_output = "\n".join(
@@ -234,6 +298,20 @@ class TestDashboardAPI:
             )
             resp = client.post(f"/api/action/{target}/stop")
         assert resp.status_code == 404
+        assert run.call_count == 1
+
+    def test_container_action_rejects_matching_project_in_another_directory(
+        self, client, tmp_path
+    ):
+        other = tmp_path / "other"
+        other.mkdir()
+        with mock.patch("money4band.api.server._run_docker_sync") as run:
+            run.return_value = _docker_result(
+                _row(MAIN_ID, "private", "managed", "bitping", working_dir=str(other))
+            )
+            response = client.post(f"/api/action/{MAIN_ID}/stop")
+
+        assert response.status_code == 404
         assert run.call_count == 1
 
     @pytest.mark.parametrize("action", ["start", "restart"])

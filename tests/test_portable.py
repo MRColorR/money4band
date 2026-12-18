@@ -281,3 +281,76 @@ def test_volume_parent_repair_is_scoped_and_idempotent(tmp_path, monkeypatch):
         real_chmod(parent, 0o711)
         portable._prepare_volume_parent(tmp_path, "antgain-state")
         assert not changes
+
+
+def test_portable_entry_point_rejects_nonstandard_config(tmp_path):
+    with pytest.raises(ValueError, match="standard M4B config"):
+        portable.run_portable_operation(
+            tmp_path,
+            tmp_path / "custom.json",
+            tmp_path / "config/user-config.json",
+            tmp_path / "backup.zip",
+            operation="backup",
+        )
+
+
+def test_restore_through_own_dashboard_keeps_its_pid(tmp_path, fake_docker):
+    source = _source(tmp_path / "source")
+    archive = tmp_path / "backup.zip"
+    portable.export_installation(source, source / ".m4b", archive)
+    target = tmp_path / "target"
+    (target / "config").mkdir(parents=True)
+    pid_file = target / "config/.dashboard.pid"
+    pid_file.write_text(str(os.getpid()), encoding="utf-8")
+
+    def restore(dashboard_pid=None):
+        portable.run_portable_operation(
+            target,
+            target / "config/m4b-config.json",
+            target / "config/user-config.json",
+            archive,
+            operation="restore",
+            dashboard_pid=dashboard_pid,
+        )
+
+    with pytest.raises(ValueError, match="fresh installation"):
+        restore()
+    with pytest.raises(ValueError, match="fresh installation"):
+        restore(os.getpid() + 1)
+
+    existing = target / ".m4b/master.key"
+    existing.parent.mkdir()
+    existing.write_bytes(b"existing-key")
+    with pytest.raises(ValueError, match="fresh installation"):
+        restore(os.getpid())
+    assert existing.read_bytes() == b"existing-key"
+    existing.unlink()
+
+    restore(os.getpid())
+    assert pid_file.read_text(encoding="utf-8") == str(os.getpid())
+    assert existing.read_bytes() == b"fixture-key"
+    assert (target / ".data/identity").read_bytes() == b"fixture-bind"
+
+
+def test_export_rejects_linked_proxy_before_docker(tmp_path, monkeypatch):
+    source = _source(tmp_path / "source")
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "m4b-config.json").write_text(
+        json.dumps({"project": {"compose_project_name": "linked"}}), encoding="utf-8"
+    )
+    instances = source / "m4b_proxy_instances"
+    instances.mkdir()
+    try:
+        (instances / "linked").symlink_to(outside, target_is_directory=True)
+    except OSError:
+        pytest.skip("This test environment does not permit directory symlinks")
+
+    def unexpected_docker(*args, **kwargs):
+        pytest.fail("Portable export touched Docker before rejecting the linked proxy")
+
+    monkeypatch.setattr(portable, "_docker", unexpected_docker)
+    destination = tmp_path / "archive.zip"
+    with pytest.raises(ValueError, match="within this Money4Band installation"):
+        portable.export_installation(source, source / ".m4b", destination)
+    assert not destination.exists()

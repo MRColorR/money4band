@@ -375,6 +375,12 @@ m4b restore
 
 ### Move an installation
 
+In the interactive menu, use **b** to create a portable backup. At the first
+launch in a fresh installation, press **r** to restore before running setup.
+The dashboard also offers these controls under **Portable backups**. Open it
+locally on the Money4Band host.
+
+
 On an existing installation, update Money4Band before removing containers.
 The first managed stop or start copies AntGain, EarnFM, PacketStream and
 ProxyLite device files from the original containers into named volumes.
@@ -399,8 +405,10 @@ mounts, nonstandard volumes and custom configuration locations separately.
 
 Restore keeps the original Compose project names and refuses to replace
 existing app state or named volumes. Use a separate Docker host for a move
-where the source volumes still exist. The archive contains credentials
-and their encryption key, so keep it private.
+where the source volumes still exist. On each host, use distinct Compose
+project names for installations whose volumes you retain, even after
+removing their containers. The archive contains credentials and their
+encryption key, so keep it private.
 
 ---
 
@@ -476,7 +484,10 @@ m4b notify test
 
 Check for a newer stable release and confirm before applying it. Specify
 `--version` to install a particular release, including a prerelease.
-Restart Money4Band after a successful update.
+Restart Money4Band after a successful update. In the interactive menu, open
+**System Info**, press **u**, then choose the latest or a specific release.
+On the dashboard, enter a version under **Updates** and choose
+**Roll back to release**.
 
 ```bash
 m4b update

@@ -7,6 +7,7 @@ and handle empty/missing data gracefully - the "defaults" contract.
 from __future__ import annotations
 
 import json
+import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -337,13 +338,19 @@ class TestEarningsDefaults:
 
 class TestMonitorDefaults:
     def test_empty_health(self, flat_client):
-        with patch("money4band.docker.monitor.get_stack_health", return_value=[]):
+        with patch(
+            "money4band.api.server._run_docker",
+            return_value=subprocess.CompletedProcess([], 0, "", ""),
+        ):
             resp = flat_client.get("/api/monitor/health")
         assert resp.status_code == 200
         assert resp.json() == []
 
     def test_empty_restart_loops(self, flat_client):
-        with patch("money4band.docker.monitor.get_stack_health", return_value=[]):
+        with patch(
+            "money4band.api.server._run_docker",
+            return_value=subprocess.CompletedProcess([], 0, "", ""),
+        ):
             resp = flat_client.get("/api/monitor/restart-loops")
         assert resp.status_code == 200
         assert resp.json() == []
@@ -358,7 +365,9 @@ class TestMonitorDefaults:
             image="test:latest",
         )
         mock_s.name = "test-container"
-        with patch("money4band.docker.monitor.get_stack_health", return_value=[mock_s]):
+        with patch(
+            "money4band.api.router_monitor._scoped_health", return_value=[mock_s]
+        ):
             resp = flat_client.get("/api/monitor/health")
         data = resp.json()
         assert len(data) == 1

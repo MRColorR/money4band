@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -636,6 +637,87 @@ class TestSystemRouter:
 
 
 class TestMonitorRouter:
+    def test_monitor_inspects_only_owned_projects_and_container_ids(
+        self, client, tmp_config
+    ):
+        proxy = tmp_config / "m4b_proxy_instances" / "proxy-1"
+        proxy.mkdir(parents=True)
+        (proxy / "docker-compose.yaml").write_text("services: {}", encoding="utf-8")
+        (proxy / ".env").write_text("COMPOSE_PROJECT_NAME=proxy-1\n", encoding="utf-8")
+        direct_id, proxy_id, wrong_owner_id, other_id, stopped_id = (
+            letter * 64 for letter in ("a", "b", "c", "d", "e")
+        )
+        listing = "\n".join(
+            "\t".join(
+                (cid, name, "Fixture", state, "", project, "demo", str(directory))
+            )
+            for cid, name, state, project, directory in (
+                (direct_id, "ours", "running", "money4band", tmp_config),
+                (proxy_id, "ours-proxy", "running", "proxy-1", proxy),
+                (wrong_owner_id, "foreign-copy", "running", "money4band", proxy),
+                (other_id, "foreign-project", "running", "other", tmp_config),
+                (stopped_id, "ours-stopped", "exited", "money4band", tmp_config),
+            )
+        )
+        inspections = {
+            direct_id: ("ours", 0),
+            proxy_id: ("ours-proxy", 7),
+        }
+
+        async def docker(*args):
+            if args[0] == "ps":
+                return subprocess.CompletedProcess(args, 0, listing, "")
+            assert args[:3] == ("inspect", "--type", "container")
+            return subprocess.CompletedProcess(
+                args,
+                0,
+                "\n".join(
+                    json.dumps(
+                        {
+                            "Id": cid,
+                            "Name": "/" + inspections[cid][0],
+                            "RestartCount": inspections[cid][1],
+                            "State": {"Running": True},
+                            "Config": {"Image": "test:latest"},
+                        }
+                    )
+                    for cid in args[5:]
+                ),
+                "",
+            )
+
+        with patch("money4band.api.server._run_docker", side_effect=docker):
+            health = client.get("/api/monitor/health")
+            loops = client.get("/api/monitor/restart-loops")
+            foreign = client.get("/api/monitor/health?project=other")
+            proxy_health = client.get("/api/monitor/health?project=proxy-1")
+
+        for response in (health, loops, foreign, proxy_health):
+            assert response.status_code == 200
+        assert {container["name"] for container in health.json()} == {
+            "ours",
+            "ours-proxy",
+        }
+        assert [container["name"] for container in loops.json()] == ["ours-proxy"]
+        assert foreign.json() == []
+        assert [container["name"] for container in proxy_health.json()] == [
+            "ours-proxy"
+        ]
+
+    @pytest.mark.parametrize("endpoint", ["health", "restart-loops"])
+    def test_monitor_reports_docker_unavailability_without_stderr(
+        self, client, endpoint
+    ):
+        with patch(
+            "money4band.api.server._run_docker",
+            return_value=subprocess.CompletedProcess([], 1, "", "private Docker error"),
+        ):
+            response = client.get("/api/monitor/" + endpoint)
+        assert response.status_code == 503
+        assert response.json() == {
+            "detail": "Docker container monitoring is unavailable."
+        }
+
     def test_stack_health(self, client):
         mock_status = MagicMock(
             name="container1",
@@ -648,7 +730,7 @@ class TestMonitorRouter:
         )
         mock_status.name = "container1"
         with patch(
-            "money4band.docker.monitor.get_stack_health",
+            "money4band.api.router_monitor._scoped_health",
             return_value=[mock_status],
         ):
             resp = client.get("/api/monitor/health")
@@ -667,7 +749,7 @@ class TestMonitorRouter:
         healthy = MagicMock(restart_count=0)
         healthy.name = "good-container"
         with patch(
-            "money4band.docker.monitor.get_stack_health",
+            "money4band.api.router_monitor._scoped_health",
             return_value=[looping, healthy],
         ):
             resp = client.get("/api/monitor/restart-loops?threshold=5")

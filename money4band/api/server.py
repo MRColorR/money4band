@@ -53,7 +53,11 @@ from money4band.api.router_stack import router as stack_router
 from money4band.api.router_system import router as system_router
 from money4band.api.router_update import router as update_router
 from money4band.core.paths import install_dir
-from money4band.docker.helper import get_compose_project_name
+from money4band.docker.helper import (
+    UnsafeDeploymentPathError,
+    get_compose_project_name,
+    local_proxy_directories,
+)
 from money4band.network.proxy_policy import ProxyPolicyError
 
 logger = logging.getLogger(__name__)
@@ -456,12 +460,12 @@ def _compose_projects(paths: ConfigPaths) -> dict[str, Path]:
     ):
         project = "money4band"
     projects = {project: base}
-    instances = base / "m4b_proxy_instances"
-    if instances.resolve() != instances:
+    try:
+        instances = local_proxy_directories(base / "m4b_proxy_instances")
+    except UnsafeDeploymentPathError:
         return projects
-    for compose in sorted(instances.glob("*/docker-compose.yaml")):
-        instance = compose.parent
-        if not compose.is_file() or instance.resolve() != instance:
+    for instance in instances:
+        if not (instance / "docker-compose.yaml").is_file():
             continue
         name = get_compose_project_name(str(instance / ".env"))
         if name:
@@ -482,17 +486,29 @@ _CONTAINER_QUERY = (
 
 async def _scoped_containers(
     projects: dict[str, Path],
-) -> tuple[subprocess.CompletedProcess[str], list[dict[str, str]]]:
+) -> tuple[subprocess.CompletedProcess[str], list[dict[str, str]], bool]:
     result = await _run_docker(*_CONTAINER_QUERY)
-    return result, _parse_scoped_containers(result, projects)
+    containers, ownership_unverified = _parse_scoped_containers(result, projects)
+    return result, containers, ownership_unverified
+
+
+def _working_dir_matches(label: str, directory: Path) -> bool:
+    working_dir = Path(label)
+    if not working_dir.is_absolute():
+        return False
+    try:
+        return working_dir.resolve(strict=True) == directory
+    except (OSError, RuntimeError, ValueError):
+        return False
 
 
 def _parse_scoped_containers(
     result: subprocess.CompletedProcess[str], projects: dict[str, Path]
-) -> list[dict[str, str]]:
+) -> tuple[list[dict[str, str]], bool]:
     containers: list[dict[str, str]] = []
+    ownership_unverified = False
     if result.returncode:
-        return containers
+        return containers, ownership_unverified
 
     for line in result.stdout.splitlines():
         items = line.split("\t")
@@ -501,7 +517,8 @@ def _parse_scoped_containers(
         container_id, name, status, state, ports, project, service, work_dir = items
         if project not in projects or not re.fullmatch(r"[a-f0-9]{64}", container_id):
             continue
-        if not work_dir or Path(work_dir) != projects[project]:
+        if not _working_dir_matches(work_dir, projects[project]):
+            ownership_unverified = True
             continue
         containers.append(
             {
@@ -523,17 +540,21 @@ def _parse_scoped_containers(
     routes[main] = f"Proxy {len(instances) + 1}" if main_uses_proxy else "Direct"
     for item in containers:
         item["route"] = routes[item["project"]]
-    return containers
+    return containers, ownership_unverified
 
 
 @app.get("/api/status")
 async def get_status() -> dict[str, Any]:
     """Return status of the configured Money4Band projects."""
+    dashboard_access = "network" if is_exposed() else "local"
     try:
-        result, containers = await _scoped_containers(_compose_projects(get_paths()))
+        result, containers, ownership_unverified = await _scoped_containers(
+            _compose_projects(get_paths())
+        )
     except (OSError, subprocess.SubprocessError):
         return {
             "docker_available": False,
+            "dashboard_access": dashboard_access,
             "error": "Docker is not reachable",
             "containers": [],
         }
@@ -542,21 +563,31 @@ async def get_status() -> dict[str, Any]:
         logger.error("docker ps failed: %s", result.stderr.strip())
         return {
             "docker_available": True,
+            "dashboard_access": dashboard_access,
             "error": "Failed to list containers",
             "containers": [],
         }
 
-    return {
+    status: dict[str, Any] = {
         "docker_available": True,
+        "dashboard_access": dashboard_access,
         "containers": containers,
         "capabilities": {"remove_stack": True},
     }
+    if ownership_unverified:
+        status["ownership_unverified"] = True
+        status["warnings"] = [
+            "Docker reported a matching project, but Money4Band could not verify "
+            "that all its containers belong to this installation. "
+            "Containers with unverified ownership are hidden."
+        ]
+    return status
 
 
 @app.get("/api/health")
 async def get_health() -> list[dict[str, Any]]:
     """Return health status for all M4B containers via docker inspect."""
-    _, containers = await _scoped_containers(_compose_projects(get_paths()))
+    _, containers, _ = await _scoped_containers(_compose_projects(get_paths()))
     if not containers:
         return []
 
@@ -586,7 +617,7 @@ async def get_health() -> list[dict[str, Any]]:
 @app.get("/api/stats")
 async def get_stats() -> list[dict[str, Any]]:
     """Return CPU and memory stats for running M4B containers."""
-    _, containers = await _scoped_containers(_compose_projects(get_paths()))
+    _, containers, _ = await _scoped_containers(_compose_projects(get_paths()))
     ids = [item["id"] for item in containers if item["state"] == "running"]
     if not ids:
         return []
@@ -633,7 +664,7 @@ def _container_action(container: str, action: str) -> dict[str, str]:
     projects = _compose_projects(paths)
     try:
         result = _run_docker_sync(*_CONTAINER_QUERY)
-        containers = _parse_scoped_containers(result, projects)
+        containers, _ = _parse_scoped_containers(result, projects)
     except (OSError, subprocess.SubprocessError) as exc:
         raise HTTPException(status_code=503, detail="Docker is not reachable") from exc
     if result.returncode:
@@ -714,7 +745,9 @@ async def event_stream() -> StreamingResponse:
     async def generate():
         while True:
             try:
-                _, containers = await _scoped_containers(_compose_projects(get_paths()))
+                _, containers, _ = await _scoped_containers(
+                    _compose_projects(get_paths())
+                )
             except (OSError, subprocess.SubprocessError):
                 containers = []
             data = [
@@ -740,20 +773,11 @@ def _mount_frontend() -> None:
         app.mount("/", StaticFiles(directory=str(www_dir), html=True), name="frontend")
 
 
-def find_dashboard_port(preferred: int = 8088) -> int:
-    """Return *preferred* if free, otherwise the next available port.
-
-    Uses the shared :func:`networker.find_next_available_port` helper so
-    the behaviour is consistent with the rest of the project.
-    """
-    from money4band.network.networker import is_port_in_use
-
-    if not is_port_in_use(preferred):
-        return preferred
-
+def find_dashboard_port(preferred: int = 8088, *, host: str = "127.0.0.1") -> int:
+    """Return the first port available on the requested dashboard address."""
     from money4band.network.networker import find_next_available_port
 
-    return find_next_available_port(preferred + 1)
+    return find_next_available_port(preferred, bind_host=host)
 
 
 def start_server(
@@ -787,7 +811,7 @@ def start_server(
     _mount_frontend()
 
     # Always verify port availability.
-    resolved = find_dashboard_port(port)
+    resolved = find_dashboard_port(port, host=host)
     if resolved != port:
         logger.warning("Port %d in use - falling back to %d", port, resolved)
     port = resolved

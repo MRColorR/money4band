@@ -12,6 +12,7 @@ import argparse
 import os
 import sys
 import types
+from unittest.mock import Mock
 
 import pytest
 
@@ -37,6 +38,37 @@ def _make_args(tmp_path, command=None, extra_argv=None):
     if command:
         argv.append(command)
     return _build_parser().parse_args(argv)
+
+
+@pytest.mark.parametrize("foreign", [False, True])
+def test_status_checks_ownership_without_generated_environment(
+    tmp_path, monkeypatch, capsys, foreign
+):
+    from main import _cmd_status
+
+    project = tmp_path / "m4b-config.json"
+    project.write_text('{"project":{"compose_project_name":"owned"}}', encoding="utf-8")
+    (tmp_path / "docker-compose.yaml").write_text("services: {}", encoding="utf-8")
+    monkeypatch.setattr("main._ensure_user_config", Mock())
+    verify = Mock(return_value=foreign)
+    monkeypatch.setattr("money4band.docker.helper.compose_project_conflicts", verify)
+    docker = Mock(return_value=types.SimpleNamespace(returncode=0, stdout=""))
+    monkeypatch.setattr("main.subprocess.run", docker)
+    health = Mock(return_value=[])
+    monkeypatch.setattr("money4band.docker.monitor.get_stack_health", health)
+    monkeypatch.setattr("main.loader.load_app_config_with_overlays", Mock())
+    monkeypatch.setattr("money4band.apps.earnings.display_earnings_summary", Mock())
+
+    _cmd_status(_make_args(tmp_path, "status"))
+
+    verify.assert_called_once_with("owned", str(tmp_path))
+    if foreign:
+        docker.assert_not_called()
+        health.assert_not_called()
+        assert "belongs to another installation" in capsys.readouterr().out
+    else:
+        assert docker.call_args.args[0][:4] == ["docker", "compose", "-p", "owned"]
+        health.assert_called_once_with(project_filter="owned")
 
 
 @pytest.mark.parametrize("frozen", [False, True])
@@ -652,23 +684,24 @@ class TestEntryPointGuards:
         assert "Interrupted" in capsys.readouterr().err
 
 
-def test_upgrade_adds_new_menu_actions_before_quit():
+def test_default_update_action_is_only_reachable_through_system_info():
     from main import _configured_menu
 
     installed = [
-        {"function": "fn_setupApps", "label": "Setup"},
+        {"function": "system_info", "label": "System Info"},
         {"function": "fn_startStack", "label": "Start"},
         {"function": "fn_bye", "label": "Quit"},
     ]
+    old_update = {"function": "fn_update", "label": "Check for Money4Band updates"}
     menu = _configured_menu(installed)
     assert menu[:2] == installed[:2]
-    assert [item["function"] for item in menu[2:]] == [
-        "fn_import_setup",
-        "fn_update",
-        "fn_bye",
-    ]
+    assert [item["function"] for item in menu[2:]] == ["fn_import_setup", "fn_bye"]
     assert _configured_menu(menu) == menu
-    assert _configured_menu([*installed, *menu[2:-1]]) == menu
+    assert _configured_menu([*installed, old_update]) == menu
+
+    custom_update = {"function": "fn_update", "label": "Release management"}
+    custom_menu = _configured_menu([*menu, custom_update])
+    assert custom_menu[-2:] == [custom_update, installed[-1]]
 
 
 @pytest.mark.parametrize("action", ["start", "restart"])

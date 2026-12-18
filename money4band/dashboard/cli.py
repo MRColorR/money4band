@@ -7,8 +7,6 @@ all dashboard-related orchestration lives in the ``money4band`` package.
 from __future__ import annotations
 
 import logging
-import os
-import signal as sig
 import time
 from functools import partial
 
@@ -123,28 +121,30 @@ def run_dashboard_command(
     from money4band.api.server import configure, find_dashboard_port, start_server
     from money4band.dashboard.setup import (
         ensure_api_key_on_disk,
+        print_dashboard_status,
         read_dashboard_pid,
         regenerate_api_key_on_disk,
-        remove_dashboard_pid,
         set_dashboard_state,
+        stop_dashboard_with_status,
     )
 
     configure(config_dir, base_dir=base_dir, user_file=user_file, m4b_file=m4b_file)
 
     # --stop: kill a running background dashboard.
     if stop:
-        _handle_stop(config_dir, read_dashboard_pid, remove_dashboard_pid)
+        stop_dashboard_with_status(config_dir)
         return
 
     # --restart: stop then start in background.
     if restart:
-        _handle_stop(config_dir, read_dashboard_pid, remove_dashboard_pid)
+        if not stop_dashboard_with_status(config_dir):
+            return
         time.sleep(0.5)
         _start_background(
             config_dir,
             base_dir,
             host=host,
-            port=find_dashboard_port(preferred_port),
+            port=find_dashboard_port(preferred_port, host=host),
             user_file=user_file,
             m4b_file=m4b_file,
         )
@@ -152,7 +152,7 @@ def run_dashboard_command(
 
     # --status: check if a background dashboard is running.
     if status_check:
-        _handle_status(config_dir, read_dashboard_pid)
+        print_dashboard_status(config_dir, user_file=user_file)
         return
 
     # --show-key: print the API key and exit.
@@ -173,18 +173,16 @@ def run_dashboard_command(
     # instead of spawning a second instance (which would steal the PID file).
     existing_pid = read_dashboard_pid(config_dir)
     if existing_pid is not None:
-        from money4band.dashboard.setup import print_dashboard_status
-
         print(
             f"{Fore.YELLOW}Dashboard + API is already running "
             f"(PID {existing_pid}).{Style.RESET_ALL}"
         )
-        print_dashboard_status(config_dir)
+        print_dashboard_status(config_dir, user_file=user_file)
         print(f"  Stop with: {Fore.CYAN}m4b dashboard stop{Style.RESET_ALL}")
         return
 
     # Resolve an available port.
-    port = find_dashboard_port(preferred_port)
+    port = find_dashboard_port(preferred_port, host=host)
     if port != preferred_port:
         print(
             f"{Fore.YELLOW}Port {preferred_port} is in use - "
@@ -253,25 +251,6 @@ def run_dashboard_command(
 # ---------------------------------------------------------------------------
 
 
-def _handle_stop(config_dir, read_pid_fn, remove_pid_fn) -> None:  # type: ignore[no-untyped-def]
-    pid = read_pid_fn(config_dir)
-    if pid is None:
-        print(f"{Fore.YELLOW}No running Dashboard + API found.{Style.RESET_ALL}")
-        return
-    try:
-        os.kill(pid, sig.SIGTERM)
-        print(f"{Fore.GREEN}Dashboard + API (PID {pid}) stopped.{Style.RESET_ALL}")
-    except OSError as exc:
-        print(f"{Fore.RED}Failed to stop PID {pid}: {exc}{Style.RESET_ALL}")
-    remove_pid_fn(config_dir)
-
-
-def _handle_status(config_dir, read_pid_fn) -> None:  # type: ignore[no-untyped-def]
-    from money4band.dashboard.setup import print_dashboard_status
-
-    print_dashboard_status(config_dir)
-
-
 def _handle_show_key(config_dir, ensure_key_fn) -> None:  # type: ignore[no-untyped-def]
     key = ensure_key_fn(config_dir)
     if key:
@@ -325,7 +304,7 @@ def _start_background(
     )
 
     # Poll the port briefly to confirm uvicorn actually started.
-    from money4band.network.networker import is_port_in_use
+    from money4band.network.networker import has_tcp_listener
 
     print(
         f"{Fore.CYAN}Waiting for dashboard to start...{Style.RESET_ALL}",
@@ -335,7 +314,7 @@ def _start_background(
     started = False
     for _ in range(15):  # up to ~3 seconds
         time.sleep(0.2)
-        if is_port_in_use(port):
+        if has_tcp_listener(host, port):
             started = True
             break
         print(".", end="", flush=True)

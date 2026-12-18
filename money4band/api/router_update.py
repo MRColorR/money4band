@@ -9,7 +9,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
 
 from money4band.api._config_lock import config_write_lock
-from money4band.api._deps import ConfigPaths, get_paths, load_m4b_config
+from money4band.api._deps import (
+    ConfigPaths,
+    get_paths,
+    is_direct_loopback,
+    load_m4b_config,
+)
 from money4band.api.schemas import UpdateApplied, UpdateCheck
 from money4band.core.loader import with_installed_version
 
@@ -51,12 +56,12 @@ def apply_update(
 ) -> dict[str, str]:
     """Apply an update to the specified (or latest) version.
 
-    Restricted to localhost for safety - remote callers receive 403.
+    Restricted to direct localhost callers.
     """
-    client = request.client.host if request.client else ""
-    if client not in _LOOPBACK:
+    if not is_direct_loopback(request, _LOOPBACK):
         raise HTTPException(
-            status_code=403, detail="Updates can only be applied from localhost"
+            status_code=403,
+            detail="Updates can only be applied directly from localhost",
         )
 
     from money4band.updater import apply_update, check_for_update

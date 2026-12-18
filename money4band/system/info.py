@@ -17,6 +17,7 @@ from money4band.core.loader import (
     resolve_catalog_config,
     with_installed_version,
 )
+from money4band.core.mutation import InstallationBusyError, installation_mutation
 from money4band.system import detector
 from money4band.ui.cls import cls
 from money4band.updater import check_for_update
@@ -353,25 +354,32 @@ def show_system_info(
 # ---------------------------------------------------------------------------
 
 
-def _interactive_update(m4b_config: dict[str, Any]) -> None:
-    """Check for updates and optionally apply - mirrors ``m4b update``."""
+def update_installation(
+    m4b_config: dict[str, Any],
+    *,
+    version: str | None = None,
+    force: bool = False,
+    base_dir: str | None = None,
+) -> bool:
     from money4band.updater import apply_update, check_for_update
 
-    new_version = check_for_update(m4b_config)
+    m4b_config = with_installed_version(m4b_config, base_dir=base_dir)
+    new_version = version or check_for_update(m4b_config)
     if not new_version:
-        print(f"\n{Fore.GREEN}M4B is up to date.{Style.RESET_ALL}")
-        input(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
-        return
+        print(f"{Fore.GREEN}M4B is up to date.{Style.RESET_ALL}")
+        return True
 
     current = m4b_config.get("project", {}).get("project_version", "?")
     print(
-        f"\n{Fore.YELLOW}Update available: v{current} -> v{new_version}{Style.RESET_ALL}"
+        f"{Fore.YELLOW}Update available: v{current} -> v{new_version}{Style.RESET_ALL}"
     )
 
-    from money4band.ui.prompt import ask_question_yn
+    if not force:
+        from money4band.ui.prompt import ask_question_yn
 
-    if not ask_question_yn("Apply update now?", default=False):
-        return
+        if not ask_question_yn("Apply update now?", default=False):
+            print("Update cancelled.")
+            return True
 
     print(f"{Fore.CYAN}Applying update to v{new_version}...{Style.RESET_ALL}")
     if apply_update(new_version):
@@ -379,10 +387,42 @@ def _interactive_update(m4b_config: dict[str, Any]) -> None:
             f"{Fore.GREEN}Updated to v{new_version}. "
             f"Please restart M4B.{Style.RESET_ALL}"
         )
-        input(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
-    else:
-        print(f"{Fore.RED}Update failed. See logs for details.{Style.RESET_ALL}")
-        input(f"\n  Press {Fore.CYAN}Enter{Style.RESET_ALL} to go back...")
+        return True
+
+    print(f"{Fore.RED}Update failed. See logs for details.{Style.RESET_ALL}")
+    return False
+
+
+def show_update_menu(m4b_config: dict[str, Any]) -> None:
+    import re
+
+    from money4band.ui.prompt import pause
+
+    while True:
+        print("\n1. Check for the latest stable release")
+        print("2. Install a specific release (upgrade or rollback)")
+        choice = input("Select an update action or press Enter to return: ").strip()
+        if not choice:
+            return
+
+        version = None
+        if choice == "2":
+            entered = input(
+                "Release version (e.g. 5.1.2) or Enter to go back: "
+            ).strip()
+            if not entered:
+                continue
+            if not re.fullmatch(r"v?[0-9]+\.[0-9]+\.[0-9]+", entered):
+                print("Choose a stable release version such as 5.1.2.")
+                continue
+            version = entered.removeprefix("v")
+        elif choice != "1":
+            print("Choose 1, 2 or Enter.")
+            continue
+
+        update_installation(m4b_config, version=version)
+        pause("Press Enter to return to System Info.")
+        return
 
 
 # ---------------------------------------------------------------------------
@@ -411,7 +451,11 @@ def main(
         )
         choice = input("Select: ").strip().lower()
         if choice == "u":
-            _interactive_update(m4b_config)
+            try:
+                with installation_mutation(user_config_path):
+                    show_update_menu(m4b_config)
+            except InstallationBusyError as exc:
+                print(exc)
         elif choice == "d":
             dns_interactive(m4b_config_path, user_config_path)
         else:

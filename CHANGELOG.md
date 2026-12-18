@@ -13,6 +13,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   InternetIncome with a redacted preview and a backup before saving.
 - Move a stopped installation between hosts with a portable archive containing
   settings, encryption keys, bind-mounted data, and managed Docker volumes.
+  Create and restore portable archives from the interactive menu or dashboard,
+  or automate them through the local API.
+- Choose a specific release in System Info or the dashboard for rollback.
 - Read recent Docker logs with `m4b stack logs`, including after Money4Band
   removes the temporary credential file.
 
@@ -56,6 +59,17 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Build Linux executables on Debian 12 and verify startup on a clean
   Debian 12 runtime before publishing.
 - Fix ARMv7 executable cleanup on filesystems with 64-bit directory offsets.
+- Recognize Compose working-directory aliases in dashboard status while
+  keeping containers owned by other installations hidden. Group verified
+  proxy containers by Compose project and route.
+- Keep proxy lifecycle and portable backup within the installation directory.
+- Allocate a free host port during fresh Mysterium setup and preserve saved
+  port mappings on subsequent runs.
+- Find the next port for the dashboard's actual listen address and keep
+  portable archives and release changes available directly from localhost.
+- Show the dashboard's active bind mode, allow switching between local-only
+  and web-exposed from the interactive menu, and launch the Windows background
+  dashboard without a second console.
 
 ## [5.1.2]
 

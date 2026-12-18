@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import errno
 import logging
 import socket
+import sys
 from urllib.parse import urlparse
 
 logger = logging.getLogger(__name__)
@@ -16,10 +18,42 @@ def is_port_in_use(port: int) -> bool:
         return sock.connect_ex(("localhost", port)) == 0
 
 
+def has_tcp_listener(host: str, port: int) -> bool:
+    """Check that the requested address is accepting connections."""
+    address = {"0.0.0.0": "127.0.0.1", "::": "::1"}.get(host, host)  # nosec B104
+    try:
+        with socket.create_connection((address, port), timeout=0.2):
+            return True
+    except OSError:
+        return False
+
+
+def _tcp_port_can_bind(host: str, port: int) -> bool:
+    for family, kind, protocol, _, address in socket.getaddrinfo(
+        host, port, type=socket.SOCK_STREAM
+    ):
+        with socket.socket(family, kind, protocol) as sock:
+            if family == socket.AF_INET6:
+                sock.setsockopt(socket.IPPROTO_IPV6, socket.IPV6_V6ONLY, 1)
+            if sys.platform != "win32":
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                sock.bind(address)
+            except OSError as exc:
+                if exc.errno in (errno.EADDRINUSE, errno.EACCES) or getattr(
+                    exc, "winerror", None
+                ) in (10013, 10048):
+                    return False
+                raise
+    return True
+
+
 def find_next_available_port(
     starting_port: int,
     exclude_ports: list[int] | None = None,
     max_port: int = 65535,
+    *,
+    bind_host: str | None = None,
 ) -> int:
     """
     Find the next available port starting from the given port.
@@ -28,6 +62,7 @@ def find_next_available_port(
         starting_port (int): The port number to start searching from
         exclude_ports (list[int], optional): List of ports to exclude from assignment (e.g., already assigned ports)
         max_port (int): Maximum port number to check (default: 65535, the maximum valid TCP/UDP port)
+        bind_host: When set, check TCP availability on this bind address.
 
     Returns:
         int: The next available port number between starting_port and max_port (inclusive, range 1-65535)
@@ -39,7 +74,11 @@ def find_next_available_port(
     port = starting_port
 
     while port <= max_port:
-        if not is_port_in_use(port) and port not in exclude_ports:
+        if port not in exclude_ports and (
+            _tcp_port_can_bind(bind_host, port)
+            if bind_host is not None
+            else not is_port_in_use(port)
+        ):
             return port
         port += 1
 

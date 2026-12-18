@@ -11,7 +11,7 @@ import sys
 import time
 from collections.abc import Callable
 from logging.handlers import RotatingFileHandler
-from typing import Any
+from typing import Any, Literal
 
 from colorama import Fore, Style, just_fix_windows_console
 
@@ -279,14 +279,19 @@ def _encrypt_on_exit() -> None:
 def _stop_dashboard_best_effort() -> None:
     """Best-effort stop the background dashboard using its PID file."""
     try:
-        from money4band.dashboard.setup import read_dashboard_pid, remove_dashboard_pid
+        from money4band.dashboard.setup import (
+            read_dashboard_owner,
+            read_dashboard_pid,
+            stop_tracked_dashboard,
+        )
 
         for path in _encrypt_on_exit_paths:
             config_dir = os.path.dirname(path)
+            if read_dashboard_owner(config_dir) != "auto":
+                continue
             pid = read_dashboard_pid(config_dir)
             if pid is not None:
-                os.kill(pid, signal.SIGTERM)
-                remove_dashboard_pid(config_dir)
+                stop_tracked_dashboard(config_dir, pid)
                 break
     except Exception:  # noqa: BLE001
         pass  # best-effort; don't block exit
@@ -316,20 +321,94 @@ def register_encryption_hooks(user_config_path: str) -> None:
 
 
 def _configured_menu(items: list[dict[str, str]]) -> list[dict[str, str]]:
-    present = {item["function"] for item in items}
-    additions = (
-        ("fn_import_setup", "Import setup"),
-        ("fn_update", "Check for Money4Band updates"),
-    )
     options = [
-        *items,
-        *(
-            {"function": function, "label": label}
-            for function, label in additions
-            if function not in present
-        ),
+        item
+        for item in items
+        if not (
+            item["function"] == "fn_update"
+            and item["label"] == "Check for Money4Band updates"
+        )
     ]
+    if not any(item["function"] == "fn_import_setup" for item in options):
+        options.append({"function": "fn_import_setup", "label": "Import setup"})
     return sorted(options, key=lambda item: item["function"] == "fn_bye")
+
+
+def _interactive_portable(args: argparse.Namespace, command: str) -> bool:
+    from money4band.ui.prompt import ask_question_yn, pause
+
+    if command == "backup":
+        print("Stop the Money4Band stack before creating a portable backup.")
+        print(
+            "Keep the archive private. It contains credentials and installation state."
+        )
+        label = "New backup ZIP path"
+        question = "Create the portable backup now?"
+    else:
+        print("Restore into a fresh Money4Band installation. Keep the stack stopped.")
+        print(
+            "Only restore a trusted archive. It contains credentials and installation state."
+        )
+        label = "Existing backup ZIP path"
+        question = "Restore the portable backup now?"
+
+    archive = (
+        input(f"{label} or Enter to cancel: ")
+        .strip()
+        .removeprefix('"')
+        .removesuffix('"')
+    )
+    if not archive or not ask_question_yn(question, default=False):
+        return False
+
+    options = argparse.Namespace(**vars(args))
+    options.command = command
+    options.portable = archive
+    try:
+        _, _, user_config_path = _resolve_paths(options)
+        with installation_mutation(user_config_path):
+            _portable_installation(options)
+    except InstallationBusyError as exc:
+        print(exc)
+        restored = False
+    except SystemExit as exc:
+        if exc.code != 1:
+            raise
+        restored = False
+    else:
+        restored = True
+    pause("Press Enter to return to the menu.")
+    return restored
+
+
+def _first_launch_restore(args: argparse.Namespace) -> None:
+    from pathlib import Path
+
+    if args.command is not None or sys.stdin is None or not sys.stdin.isatty():
+        return
+    project, _, user = (Path(path).resolve() for path in _resolve_paths(args))
+    base = Path(BASE_DIR).resolve()
+    if (
+        project != base / "config/m4b-config.json"
+        or user != base / "config/user-config.json"
+    ):
+        return
+    if user.exists():
+        return
+
+    while True:
+        choice = (
+            input("Press Enter to start setup, or r to restore a portable backup: ")
+            .strip()
+            .lower()
+        )
+        if not choice:
+            return
+        if choice == "r":
+            if _interactive_portable(args, "restore"):
+                return
+        else:
+            print("Choose r to restore or Enter to start setup.")
 
 
 def mainmenu(
@@ -356,6 +435,7 @@ def mainmenu(
     from money4band.docker.stop import main as _fn_stop_stack
     from money4band.network.proxy_tools import main as _fn_multiproxy_tools
     from money4band.system.info import main as _system_info
+    from money4band.system.info import show_update_menu
     from money4band.system.resource_profiles import main as _fn_resource_profiles
     from money4band.ui.bye import main as _fn_bye
 
@@ -386,10 +466,7 @@ def mainmenu(
     def _fn_update(
         _app_config_path: str, m4b_config_path: str, _user_config_path: str
     ) -> None:
-        from money4band.ui.prompt import pause
-
-        _update_installation(loader.load_json_config(m4b_config_path))
-        pause("Press Enter to return to the menu.")
+        show_update_menu(loader.load_json_config(m4b_config_path))
 
     def _fn_reset_config(
         app_config_path: str, m4b_config_path: str, user_config_path: str
@@ -515,7 +592,10 @@ def mainmenu(
             try:
                 from money4band.dashboard.setup import print_dashboard_status
 
-                print_dashboard_status(os.path.dirname(user_config_path))
+                print_dashboard_status(
+                    os.path.dirname(user_config_path),
+                    user_file=os.path.abspath(user_config_path),
+                )
             except Exception:  # noqa: BLE001
                 pass
             print()  # blank line before menu
@@ -528,9 +608,21 @@ def mainmenu(
 
             for i, option in enumerate(menu_options, start=1):
                 print(f"{i}. {option['label']}")
-            print(f"\n  {Fore.CYAN}q{Style.RESET_ALL} Quit")
+            print(f"\n  {Fore.CYAN}b{Style.RESET_ALL} Create portable backup")
+            print(f"  {Fore.CYAN}r{Style.RESET_ALL} Restore portable backup")
+            print(f"  {Fore.CYAN}q{Style.RESET_ALL} Quit")
 
             choice = input("Select: ").strip().lower()
+
+            if choice in {"b", "r"}:
+                options = argparse.Namespace(
+                    config_dir=os.path.dirname(m4b_config_path),
+                    config_m4b_file=os.path.basename(m4b_config_path),
+                    config_usr_file=os.path.abspath(user_config_path),
+                )
+                _interactive_portable(options, "backup" if choice == "b" else "restore")
+                config_stale = True
+                continue
 
             if choice == "q":
                 # Dispatch to fn_bye the same way the numbered "Quit" entry would
@@ -916,7 +1008,10 @@ def _cmd_import_setup(args: argparse.Namespace) -> None:
 def _cmd_status(args: argparse.Namespace) -> None:
     """Show running containers and health status."""
     from money4band.docker.compose_builder import get_compose_files
-    from money4band.docker.helper import get_compose_project_name
+    from money4band.docker.helper import (
+        compose_project_conflicts,
+        get_compose_project_name,
+    )
 
     m4b_config_path, apps_config_path, user_config_path = _resolve_paths(args)
     _ensure_user_config(args, user_config_path)
@@ -931,12 +1026,20 @@ def _cmd_status(args: argparse.Namespace) -> None:
         )
         return
 
-    # get_compose_project_name falls back to .env.meta, which survives
-    # the post-start secure wipe of .env.
     project_name = get_compose_project_name(env_file)
-    cmd = ["docker", "compose"]
-    if project_name:
-        cmd.extend(["-p", project_name])
+    if not project_name:
+        project_name = (
+            loader.load_json_config(m4b_config_path)
+            .get("project", {})
+            .get("compose_project_name", "money4band")
+        )
+    if not project_name:
+        print("Cannot show stack status without a Compose project name.")
+        return
+    if compose_project_conflicts(project_name, BASE_DIR):
+        print(f"Docker project '{project_name}' belongs to another installation.")
+        return
+    cmd = ["docker", "compose", "-p", project_name]
     if os.path.isfile(env_file):
         # .env present: load the full compose model so profiled infra
         # services are visible too.
@@ -944,14 +1047,6 @@ def _cmd_status(args: argparse.Namespace) -> None:
             cmd.extend(["-f", cf])
         for profile in ("monitoring", "proxy"):
             cmd.extend(["--profile", profile])
-    elif not project_name:
-        # No .env and no project name: nothing to scope `ps` to, and the
-        # model would fail ${APP_*} interpolation. Best-effort plain `ps`.
-        logger.warning(
-            "No .env and no project name found; stack status may be incomplete."
-        )
-    # else: .env wiped but project name known. `ps -p <name>` lists the
-    # project's containers by label, no model needed.
     cmd.extend(["ps", "--format", "table"])
 
     just_fix_windows_console()
@@ -1200,92 +1295,46 @@ def _portable_installation(args: argparse.Namespace) -> None:
     from tarfile import TarError
     from zipfile import BadZipFile
 
-    from money4band.core.paths import get_m4b_data_dir
-    from money4band.core.portable import export_installation, restore_installation
+    from money4band.core.portable import run_portable_operation
 
-    base = Path(BASE_DIR).resolve()
     archive = Path(args.portable).expanduser().resolve()
-    project, _, user = (Path(path).resolve() for path in _resolve_paths(args))
-    if (project, user) != (
-        base / "config/m4b-config.json",
-        base / "config/user-config.json",
-    ):
-        print(
-            "Portable backups currently use the standard M4B config directory and filenames.",
-            file=sys.stderr,
-        )
-        sys.exit(1)
+    project, _, user = (Path(path) for path in _resolve_paths(args))
+    operation: Literal["backup", "restore"] = (
+        "backup" if args.command == "backup" else "restore"
+    )
     try:
-        if args.command == "backup":
-            export_installation(base, get_m4b_data_dir(), archive)
-            print(
-                f"Portable backup saved to {archive}. Keep it private: it contains credentials."
-            )
-        else:
-            custom_runtime = os.environ.get("M4B_DATA_DIR")
-            if (
-                custom_runtime
-                and Path(custom_runtime).expanduser().resolve() != base / ".m4b"
-            ):
-                raise ValueError(
-                    "Unset M4B_DATA_DIR before restoring into the installation's .m4b directory."
-                )
-            restore_installation(base, archive)
-            print(
-                "Portable state restored. Run 'm4b generate --yes' before starting the stack."
-            )
+        run_portable_operation(
+            Path(BASE_DIR), project, user, archive, operation=operation
+        )
     except (OSError, ValueError, BadZipFile, TarError, KeyError, TypeError) as exc:
-        print(f"Portable {args.command} failed. {exc}", file=sys.stderr)
+        print(f"Portable {operation} failed. {exc}", file=sys.stderr)
         sys.exit(1)
+
+    if operation == "backup":
+        print(
+            f"Portable backup saved to {archive}. Keep it private: it contains credentials."
+        )
+    else:
+        print(
+            "Portable state restored. Run 'm4b generate --yes' before starting the stack."
+        )
 
 
 def _cmd_update(args: argparse.Namespace) -> None:
     """Check for updates and optionally apply them."""
+    from money4band.system.info import update_installation
+
     m4b_config_path, _, _ = _resolve_paths(args)
     just_fix_windows_console()
     m4b_config = loader.load_json_config(m4b_config_path)
 
-    if not _update_installation(
+    if not update_installation(
         m4b_config,
         version=getattr(args, "version", None),
         force=getattr(args, "force", False),
+        base_dir=BASE_DIR,
     ):
         raise SystemExit(1)
-
-
-def _update_installation(
-    m4b_config: dict[str, Any], *, version: str | None = None, force: bool = False
-) -> bool:
-    from money4band.updater import apply_update, check_for_update
-
-    m4b_config = loader.with_installed_version(m4b_config, base_dir=BASE_DIR)
-    new_version = version or check_for_update(m4b_config)
-    if not new_version:
-        print(f"{Fore.GREEN}M4B is up to date.{Style.RESET_ALL}")
-        return True
-
-    current = m4b_config.get("project", {}).get("project_version", "?")
-    print(
-        f"{Fore.YELLOW}Update available: v{current} -> v{new_version}{Style.RESET_ALL}"
-    )
-
-    if not force:
-        from money4band.ui.prompt import ask_question_yn
-
-        if not ask_question_yn("Apply update now?", default=False):
-            print("Update cancelled.")
-            return True
-
-    print(f"{Fore.CYAN}Applying update to v{new_version}...{Style.RESET_ALL}")
-    if apply_update(new_version):
-        print(
-            f"{Fore.GREEN}Updated to v{new_version}. "
-            f"Please restart M4B.{Style.RESET_ALL}"
-        )
-        return True
-
-    print(f"{Fore.RED}Update failed. See logs for details.{Style.RESET_ALL}")
-    return False
 
 
 def _cmd_limit(args: argparse.Namespace) -> None:
@@ -2328,6 +2377,8 @@ def _run_cli() -> None:
     logger.info(
         "Starting %s [%s] command=%s", script_name, RUN_ID, args.command or "menu"
     )
+
+    _first_launch_restore(args)
 
     # Handle dashboard auto-start based on --dashboard true|false flag
     # or the persisted enabled state in user-config.json.

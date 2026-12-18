@@ -31,6 +31,10 @@ The proxy tunnel is injected into the generated `docker-compose.yaml`
 alongside the app containers, tagged with the `proxy` Docker Compose
 profile so it activates only when proxying is enabled.
 
+The dashboard groups the containers Docker reports by Compose project and
+labels each route as **Direct** or **Proxy**. Groups include stopped containers
+that Docker still has. A stack whose containers were removed has no rows.
+
 ## Multi-Proxy Setup
 
 Multi-proxy lets you create **N independent instances**, each routed through a different proxy.

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import socket
 from unittest.mock import ANY, patch
+
+import pytest
 
 from money4band.api.server import find_dashboard_port
 
@@ -13,25 +16,39 @@ from money4band.api.server import find_dashboard_port
 
 
 class TestFindDashboardPort:
+    def test_skips_port_bound_before_listen(self):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker:
+            blocker.bind(("127.0.0.1", 0))
+            port = blocker.getsockname()[1]
+            assert find_dashboard_port(port) > port
+
+    def test_skips_port_listening_on_ipv6(self):
+        with socket.socket(socket.AF_INET6, socket.SOCK_STREAM) as blocker:
+            try:
+                blocker.bind(("::1", 0))
+            except OSError:
+                pytest.skip("IPv6 loopback is unavailable")
+            blocker.listen()
+            port = blocker.getsockname()[1]
+            assert find_dashboard_port(port, host="::1") > port
+
     def test_returns_preferred_when_free(self):
-        with patch("money4band.network.networker.is_port_in_use", return_value=False):
+        with patch(
+            "money4band.network.networker._tcp_port_can_bind", return_value=True
+        ):
             assert find_dashboard_port(8088) == 8088
 
     def test_falls_back_when_preferred_occupied(self):
-        with (
-            patch(
-                "money4band.network.networker.is_port_in_use",
-                side_effect=lambda p: p == 8088,
-            ),
-            patch(
-                "money4band.network.networker.find_next_available_port",
-                return_value=8089,
-            ),
+        with patch(
+            "money4band.network.networker._tcp_port_can_bind",
+            side_effect=lambda host, port: port != 8088,
         ):
             assert find_dashboard_port(8088) == 8089
 
     def test_custom_preferred_port(self):
-        with patch("money4band.network.networker.is_port_in_use", return_value=False):
+        with patch(
+            "money4band.network.networker._tcp_port_can_bind", return_value=True
+        ):
             assert find_dashboard_port(9000) == 9000
 
 
@@ -159,7 +176,7 @@ class TestRunDashboardCommand:
                 "money4band.dashboard.setup.spawn_dashboard_background",
                 return_value=12345,
             ) as mock_spawn,
-            patch("money4band.network.networker.is_port_in_use", return_value=True),
+            patch("money4band.network.networker.has_tcp_listener", return_value=True),
         ):
             from money4band.dashboard.cli import run_dashboard_command
 
@@ -202,13 +219,12 @@ class TestRunDashboardCommand:
         with (
             patch("money4band.api.server.configure"),
             patch("money4band.dashboard.setup.read_dashboard_pid", return_value=42),
-            patch("money4band.dashboard.setup.remove_dashboard_pid"),
-            patch("os.kill") as mock_kill,
+            patch("money4band.dashboard.setup.stop_tracked_dashboard") as mock_stop,
         ):
             from money4band.dashboard.cli import run_dashboard_command
 
             run_dashboard_command("config", "base", stop=True)
-            mock_kill.assert_called_once()
+            mock_stop.assert_called_once_with("config", 42)
             assert "stopped" in capsys.readouterr().out.lower()
 
     def test_stop_no_running_dashboard(self, capsys):

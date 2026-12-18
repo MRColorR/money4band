@@ -73,6 +73,8 @@ main:focus, h1:focus { outline: none; }
 .panel { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); margin-bottom: 1rem; }
 .panel-header, .inset, .update-panel { padding: 1rem 1.1rem; }
 .workloads { border-top: 1px solid var(--line); }
+.workload-group + .workload-group { border-top: 1px solid var(--line); }
+.workload-group > h3 { padding: .65rem 1.1rem; background: var(--pale-blue); }
 .workload-row { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr); gap: .7rem; padding: .78rem 1.1rem; align-items: start; }
 .workload-row + .workload-row { border-top: 1px solid var(--line); }
 .workload-row p { font-size: .87rem; }
