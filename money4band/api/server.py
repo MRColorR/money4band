@@ -428,7 +428,7 @@ def _run_docker_sync(*args: str) -> subprocess.CompletedProcess[str]:
     """Run a docker command and return the result (blocking)."""
     cmd = ["docker"] + list(args)
     return subprocess.run(  # noqa: S603
-        cmd, capture_output=True, text=True, timeout=30
+        cmd, capture_output=True, encoding="utf-8", timeout=30
     )
 
 

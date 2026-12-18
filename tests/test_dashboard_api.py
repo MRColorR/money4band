@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import collections
 import subprocess
+import sys
 import time
 from contextlib import contextmanager
 from unittest import mock
@@ -21,6 +22,24 @@ FOREIGN_ID = "c" * 64
 
 def _docker_result(stdout="", returncode=0):
     return subprocess.CompletedProcess(["docker"], returncode, stdout, "")
+
+
+def test_docker_output_uses_utf8_with_a_non_utf8_process_locale(monkeypatch):
+    from money4band.api.server import _run_docker_sync
+
+    run = subprocess.run
+    payload = b"healthy \xe2\x9c\x93"
+
+    def docker_fixture(command, **kwargs):
+        assert command == ["docker", "inspect"]
+        kwargs.setdefault("encoding", "ascii")
+        return run(
+            [sys.executable, "-c", f"import sys; sys.stdout.buffer.write({payload!r})"],
+            **kwargs,
+        )
+
+    monkeypatch.setattr(subprocess, "run", docker_fixture)
+    assert _run_docker_sync("inspect").stdout == payload.decode("utf-8")
 
 
 def _row(container_id, name, project, service, *, working_dir=None, state="running"):
