@@ -9,6 +9,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 - Add a browser dashboard for live Docker status, stack controls, setup,
   provider links, and referral credit. Earnings figures are catalog estimates.
+- Default the browser dashboard to dark mode and remember the light or dark
+  preference for each browser.
 - Import supported settings from Money4Band 4.11, CashFactory, and
   InternetIncome with a redacted preview and a backup before saving.
 - Move a stopped installation between hosts with a portable archive containing

@@ -88,7 +88,7 @@ async function dashboardLoadsOnlyItsScripts(browser) {
     await page.goto(origin);
     await page.getByText("test-container", { exact: true }).waitFor();
     await page.getByText("No portable backups yet.", { exact: true }).waitFor();
-    assert.deepEqual(scripts.sort(), ["/scripts/auth.js", "/scripts/dashboard.js", "/scripts/setup.js"].map((item) => origin + item));
+    assert.deepEqual(scripts.sort(), ["/scripts/auth.js", "/scripts/dashboard.js", "/scripts/setup.js", "/scripts/theme.js"].map((item) => origin + item));
     assert.deepEqual(problems, []);
   } finally {
     await page.close();
@@ -115,6 +115,28 @@ async function remoteOverviewSkipsPortableBackups(browser) {
     await page.getByRole("button", { name: "Refresh status" }).click();
     await page.getByText("test-container", { exact: true }).waitFor();
     assert.deepEqual(requests, []);
+  } finally {
+    await page.close();
+  }
+}
+
+async function darkThemeDefaultsAndRemembersTheSwitch(browser) {
+  const page = await servedPage(browser);
+  const theme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  try {
+    await page.goto(origin);
+    const toggle = page.getByRole("switch", { name: "Dark mode" });
+    await toggle.waitFor();
+    assert.equal(await theme(), "dark");
+    assert.equal(await toggle.isChecked(), true);
+    await toggle.press("Space");
+    assert.equal(await theme(), "light");
+    await page.reload();
+    assert.equal(await theme(), "light");
+    assert.equal(await toggle.isChecked(), false);
+    await toggle.press("Space");
+    assert.equal(await theme(), "dark");
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
   } finally {
     await page.close();
   }
@@ -535,7 +557,7 @@ async function run() {
     importReviewKeepsKeyboardFocus, staleImportPreviewIsDiscarded,
     updateCanBeRetriedAfterBusyResponse, rollbackRequiresConfirmation,
     portableBackupUsesSessionAndConfirmsRestore, remoteOverviewSkipsPortableBackups,
-    pinnedReferralKeepsMatchingCredit];
+    darkThemeDefaultsAndRemembersTheSwitch, pinnedReferralKeepsMatchingCredit];
   try {
     for (const test of tests) {
       try {
