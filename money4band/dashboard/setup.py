@@ -2,10 +2,14 @@ from __future__ import annotations
 
 """Dashboard setup, API-key management, and PID helpers for M4B."""
 
+import hashlib
 import ipaddress
 import json
 import logging
+import os
 import secrets
+from pathlib import Path
+from tempfile import NamedTemporaryFile
 from typing import Any
 
 import psutil
@@ -17,6 +21,30 @@ from money4band.ui.prompt import ask_question_yn
 logger = logging.getLogger(__name__)
 
 DEFAULT_DASHBOARD_PORT = 8088
+
+
+def _dashboard_bootstrap_key_path(user_config: str) -> Path:
+    """Keep the pre-setup API key private and outside portable state."""
+    from money4band.core.paths import get_m4b_data_dir
+
+    identity = os.path.normcase(str(Path(user_config).resolve()))
+    digest = hashlib.sha256(identity.encode("utf-8")).hexdigest()
+    return get_m4b_data_dir() / f"dashboard-bootstrap-{digest}.key"
+
+
+def _write_dashboard_bootstrap_key(user_config: str, key: str) -> None:
+    path = _dashboard_bootstrap_key_path(user_config)
+    temporary = None
+    try:
+        with NamedTemporaryFile(
+            dir=path.parent, mode="w", encoding="ascii", delete=False
+        ) as file:
+            temporary = Path(file.name)
+            file.write(key)
+        temporary.replace(path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def print_dashboard_status(
@@ -95,14 +123,17 @@ def ensure_api_key_on_disk(
 
     Returns the active key, or ``""`` on failure.
     """
-    import os
-
     user_cfg_path = os.path.join(config_dir, user_file)
     try:
         from money4band.core.dumper import write_json
         from money4band.core.loader import load_json_config
 
         with installation_mutation(user_cfg_path):
+            if not os.path.exists(user_cfg_path):
+                path = _dashboard_bootstrap_key_path(user_cfg_path)
+                return (
+                    path.read_text(encoding="ascii").strip() if path.is_file() else ""
+                )
             cfg = load_json_config(user_cfg_path)
             old_key = cfg.get("m4b_dashboard", {}).get("api_key", "")
             key = ensure_api_key_in_config(cfg)
@@ -123,17 +154,18 @@ def regenerate_api_key_on_disk(
 
     Returns the new key, or ``""`` on failure.
     """
-    import os
-
     user_cfg_path = os.path.join(config_dir, user_file)
     try:
         from money4band.core.dumper import write_json
         from money4band.core.loader import load_json_config
 
         with installation_mutation(user_cfg_path):
+            new_key = secrets.token_urlsafe(32)
+            if not os.path.exists(user_cfg_path):
+                _write_dashboard_bootstrap_key(user_cfg_path, new_key)
+                return new_key
             cfg = load_json_config(user_cfg_path)
             dash = cfg.setdefault("m4b_dashboard", {})
-            new_key = secrets.token_urlsafe(32)
             dash["api_key"] = new_key
             write_json(cfg, user_cfg_path)
             logger.info("Regenerated dashboard API key")

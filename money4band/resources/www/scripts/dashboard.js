@@ -171,7 +171,7 @@
     const portableAccess = status?.capabilities?.portable_backups;
     get("#portable-controls").hidden = portableAccess !== true;
     message("#portable-access", portableAccess === true ? "" : portableAccess === false
-      ? "Open the dashboard on the Money4Band host using localhost to manage portable backups."
+      ? "Sign in with the API key to manage portable backups."
       : "Refresh status to check access to portable backups.");
 
     let problem = "";
@@ -292,7 +292,7 @@
     } catch (error) {
       let detail = "The update failed. Check the release version and the Money4Band logs.";
       if (error.status === 409) detail = error.message;
-      if (error.status === 403) detail = "Open the dashboard on the Money4Band host to install a release.";
+      if (error.status === 401) detail = "Sign in with the API key to install a release.";
       message("#update-status", detail, true);
     } finally {
       setReleaseBusy(false);
@@ -321,7 +321,6 @@
   }
 
   function portableError(error) {
-    if (error.status === 403) return "Open the dashboard on the Money4Band host to manage portable backups.";
     if (error.status === 401) return "Sign in to manage portable backups.";
     return error.status ? error.message : "The dashboard could not reach Money4Band. Try again.";
   }

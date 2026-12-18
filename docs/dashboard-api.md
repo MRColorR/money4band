@@ -146,17 +146,20 @@ restarting a background server.
 
 ### Portable backups and rollback
 
-Open the dashboard on the Money4Band host. In **Portable backups**, create and
-download an archive from a stopped installation. To restore, start the
+In **Portable backups**, create and download an archive from a stopped
+installation. To restore, start the
 dashboard in a fresh installation before setup, select the ZIP, and confirm.
+Before setup, an exposed dashboard uses a temporary API key. Run
+`m4b dashboard show-key` on the host if you need to retrieve it.
 Restart the dashboard afterwards to load the restored settings and API key.
 Review the setup and regenerate files before starting the stack. The archive
 includes credentials, their key, and managed Docker volume data. Keep it private.
 The ordinary config backup endpoints are unchanged.
 
-The portable endpoints and dashboard controls are available directly from
-`localhost`. The dashboard uses `capabilities.portable_backups` from
-`GET /api/status` to decide whether to load the archive list. A conflict with
+An exposed dashboard requires its API key or a signed-in browser session for
+backup and release actions. A local-only dashboard also accepts direct
+loopback requests. The dashboard reads `capabilities.portable_backups` from
+`GET /api/status` before loading the archive list. A conflict with
 running containers, existing saved state, or an already present Docker volume
 returns HTTP 409. Restore uses the ZIP as the request body.
 
@@ -168,8 +171,8 @@ returns HTTP 409. Restore uses the ZIP as the request body.
 | `POST` | `/api/backups/portable/restore` | Restore a ZIP sent as `application/zip` |
 
 For rollback, choose **Roll back to release** in the dashboard or send
-`{"version":"5.1.2"}` to `POST /api/update/apply` directly from localhost. Check that the
-saved configuration works with the selected release and restart Money4Band
+`{"version":"5.1.2"}` to `POST /api/update/apply` with the same dashboard access.
+Check that the saved configuration works with the selected release and restart Money4Band
 after the update applies.
 
 ### Everything else

@@ -22,7 +22,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import ClientDisconnect
 
 from money4band.api._config_lock import config_write_lock
-from money4band.api._deps import ConfigPaths, get_paths, is_direct_loopback
+from money4band.api._deps import ConfigPaths, get_paths, require_installation_access
 from money4band.api.schemas import BackupCleanup, BackupEntry, BackupRestore, StatusPath
 from money4band.core.backup import get_backup_dir
 
@@ -39,14 +39,6 @@ class PortableArchive(BaseModel):
 
 class PortableArchives(BaseModel):
     archives: list[PortableArchive]
-
-
-def _require_portable_local(request: Request) -> None:
-    if not is_direct_loopback(request):
-        raise HTTPException(
-            status_code=403,
-            detail="Portable archives can only be accessed directly from localhost.",
-        )
 
 
 def _linked(meta: os.stat_result) -> bool:
@@ -146,7 +138,7 @@ def _run_archive_operation(
 @router.get(
     "/portable",
     response_model=PortableArchives,
-    dependencies=[Depends(_require_portable_local)],
+    dependencies=[Depends(require_installation_access)],
 )
 def list_portable_archives(paths: ConfigPaths = Depends(get_paths)) -> PortableArchives:
     """List the archives created by this installation's dashboard."""
@@ -173,7 +165,7 @@ def list_portable_archives(paths: ConfigPaths = Depends(get_paths)) -> PortableA
 @router.post(
     "/portable",
     response_model=PortableArchive,
-    dependencies=[Depends(_require_portable_local)],
+    dependencies=[Depends(require_installation_access)],
 )
 def create_portable_archive(paths: ConfigPaths = Depends(get_paths)) -> PortableArchive:
     """Create an archive of a stopped installation."""
@@ -215,7 +207,7 @@ def _open_portable_archive(
 
 @router.get(
     "/portable/{name}",
-    dependencies=[Depends(_require_portable_local)],
+    dependencies=[Depends(require_installation_access)],
     response_class=StreamingResponse,
     responses={
         200: {
@@ -241,7 +233,7 @@ def download_portable_archive(
 
 @router.post(
     "/portable/restore",
-    dependencies=[Depends(_require_portable_local)],
+    dependencies=[Depends(require_installation_access)],
     openapi_extra={
         "requestBody": {
             "required": True,

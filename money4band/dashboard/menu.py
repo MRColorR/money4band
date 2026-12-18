@@ -51,6 +51,7 @@ def _launch_dashboard(
         print_dashboard_status,
         read_dashboard_binding,
         read_dashboard_pid,
+        regenerate_api_key_on_disk,
         spawn_dashboard_background,
         write_dashboard_owner,
     )
@@ -58,8 +59,9 @@ def _launch_dashboard(
     configure(config_dir, base_dir=_BASE_DIR, user_file=user_file, m4b_file=m4b_file)
     key = ensure_api_key_on_disk(config_dir, user_file=user_file)
     if dashboard_mode(host) == "web-exposed" and not key:
-        print("Could not save an API key. Dashboard exposure was canceled.")
-        return False
+        if not regenerate_api_key_on_disk(config_dir, user_file=user_file):
+            print("Could not save an API key. Dashboard exposure was canceled.")
+            return False
 
     try:
         port = find_dashboard_port(port, host=host)

@@ -1143,11 +1143,8 @@ class TestUpdateRouter:
         assert resp.json()["update_available"] is False
 
     def test_apply_update(self, client):
+        local = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
         with (
-            patch(
-                "money4band.api.router_update._LOOPBACK",
-                frozenset({"127.0.0.1", "::1", "localhost", "testclient"}),
-            ),
             patch(
                 "money4band.updater.check_for_update",
                 return_value="5.1.0",
@@ -1157,26 +1154,20 @@ class TestUpdateRouter:
                 return_value=True,
             ),
         ):
-            resp = client.post("/api/update/apply", json={"version": "5.1.0"})
+            resp = local.post("/api/update/apply", json={"version": "5.1.0"})
         assert resp.status_code == 200
 
-    def test_apply_update_rejects_remote(self, client):
-        """Non-loopback clients should get 403."""
-        resp = client.post("/api/update/apply", json={"version": "5.1.0"})
-        assert resp.status_code == 403
+    def test_apply_update_rejects_unauthenticated_remote(self, tmp_config):
+        remote = TestClient(app, client=("192.0.2.5", 1234))
+        with patch("money4band.updater.apply_update") as updater:
+            resp = remote.post("/api/update/apply", json={"version": "5.1.0"})
+        assert resp.status_code == 401
+        updater.assert_not_called()
 
     def test_apply_update_no_version(self, client):
-        with (
-            patch(
-                "money4band.api.router_update._LOOPBACK",
-                frozenset({"127.0.0.1", "::1", "localhost", "testclient"}),
-            ),
-            patch(
-                "money4band.updater.check_for_update",
-                return_value=None,
-            ),
-        ):
-            resp = client.post("/api/update/apply", json={})
+        local = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
+        with patch("money4band.updater.check_for_update", return_value=None):
+            resp = local.post("/api/update/apply", json={})
         assert resp.status_code == 400
 
 

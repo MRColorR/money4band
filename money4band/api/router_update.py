@@ -5,23 +5,21 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import (
     ConfigPaths,
     get_paths,
-    is_direct_loopback,
     load_m4b_config,
+    require_installation_access,
 )
 from money4band.api.schemas import UpdateApplied, UpdateCheck
 from money4band.core.loader import with_installed_version
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/update", tags=["update"])
-
-_LOOPBACK = frozenset({"127.0.0.1", "::1", "localhost"})
 
 
 @router.get("/check", response_model=UpdateCheck)
@@ -48,22 +46,16 @@ class ApplyUpdate(BaseModel):
     version: str | None = None
 
 
-@router.post("/apply", response_model=UpdateApplied)
+@router.post(
+    "/apply",
+    response_model=UpdateApplied,
+    dependencies=[Depends(require_installation_access)],
+)
 def apply_update(
     payload: ApplyUpdate,
-    request: Request,
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
-    """Apply an update to the specified (or latest) version.
-
-    Restricted to direct localhost callers.
-    """
-    if not is_direct_loopback(request, _LOOPBACK):
-        raise HTTPException(
-            status_code=403,
-            detail="Updates can only be applied directly from localhost",
-        )
-
+    """Apply an update to the specified (or latest) version."""
     from money4band.updater import apply_update, check_for_update
 
     with config_write_lock(paths.user_config):

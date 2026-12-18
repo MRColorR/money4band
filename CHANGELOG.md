@@ -66,12 +66,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   proxy containers by Compose project and route.
 - Decode Docker health output as UTF-8 so non-ASCII diagnostics work in the
   packaged dashboard.
-- Show portable backup controls only for direct localhost requests.
+- Allow signed-in dashboard users to manage portable backups, updates, and
+  rollback from the network and from the Money4Band host.
 - Keep proxy lifecycle and portable backup within the installation directory.
 - Allocate a free host port during fresh Mysterium setup and preserve saved
   port mappings on subsequent runs.
-- Find the next port for the dashboard's actual listen address and keep
-  portable archives and release changes available directly from localhost.
+- Find the next port for the dashboard's actual listen address.
 - Show the dashboard's active bind mode, allow switching between local-only
   and web-exposed from the interactive menu, and launch the Windows background
   dashboard without a second console.

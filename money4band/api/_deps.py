@@ -13,7 +13,7 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 from typing import Any
 
-from fastapi import Request
+from fastapi import HTTPException, Request
 
 from money4band.apps.sources import get_catalog_source
 from money4band.core.loader import load_json_config
@@ -30,6 +30,18 @@ def is_direct_loopback(
         and "forwarded" not in request.headers
         and "x-forwarded-for" not in request.headers
     )
+
+
+def can_manage_installation(request: Request) -> bool:
+    """Return whether middleware granted local or authenticated access."""
+    return getattr(request.state, "installation_access", False) is True
+
+
+def require_installation_access(request: Request) -> None:
+    if not can_manage_installation(request):
+        raise HTTPException(
+            401, "Sign in with the API key to manage this installation."
+        )
 
 
 @dataclass(slots=True)

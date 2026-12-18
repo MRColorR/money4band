@@ -32,6 +32,7 @@ from pydantic import BaseModel
 from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import (
     ConfigPaths,
+    can_manage_installation,
     configure_paths,
     get_paths,
     is_direct_loopback,
@@ -196,6 +197,7 @@ _SAFE_METHODS = frozenset({"GET", "HEAD", "OPTIONS"})
 
 # Populated by configure() from user-config or freshly generated.
 _api_key: str = ""
+_bootstrap_session_salt: bytes | None = None
 
 # True when the server is bound to a non-loopback address (0.0.0.0, LAN IP, ...).
 # When exposed, the auth middleware NEVER skips auth even if no key is set
@@ -210,6 +212,9 @@ def _get_session_salt() -> bytes:
     M4B data directory resolved by ``money4band.core.paths.get_m4b_data_dir``.
     This ensures session tokens are unique per M4B installation.
     """
+    if _bootstrap_session_salt is not None:
+        return _bootstrap_session_salt
+
     from money4band.core.paths import get_m4b_data_dir
 
     salt_path = str(get_m4b_data_dir() / "session.salt")
@@ -262,8 +267,7 @@ async def _auth_middleware(request: Request, call_next):  # type: ignore[no-unty
     if not path.startswith("/api/"):
         return await call_next(request)
 
-    client_host = request.client.host if request.client else ""
-    local = not _exposed and client_host in _LOOPBACK
+    local = not _exposed and is_direct_loopback(request, _LOOPBACK)
     host = request.headers.get("host", "")
     if local and not _LOOPBACK_HOST.fullmatch(host):
         return JSONResponse(status_code=400, content={"detail": "Invalid local Host"})
@@ -278,6 +282,8 @@ async def _auth_middleware(request: Request, call_next):  # type: ignore[no-unty
     ):
         return JSONResponse(status_code=403, content={"detail": "Origin not allowed"})
 
+    if local:
+        request.state.installation_access = True
     if path in _PUBLIC_API_PATHS or local:
         return await call_next(request)
 
@@ -294,16 +300,19 @@ async def _auth_middleware(request: Request, call_next):  # type: ignore[no-unty
     # All callers must supply a valid token (header or cookie).
     auth = request.headers.get("authorization", "")
     if hmac.compare_digest(auth, f"Bearer {_api_key}"):
+        request.state.installation_access = True
         return await call_next(request)
 
     cookie_token = request.cookies.get("m4b_token", "")
     expected_session = _derive_session_token(_api_key)
     if hmac.compare_digest(cookie_token, expected_session):
+        request.state.installation_access = True
         return await call_next(request)
     # Grace window: accept tokens from the previous epoch-day so users
     # aren't force-logged-out at the exact day boundary.
     expected_prev = _derive_session_token_previous(_api_key)
     if hmac.compare_digest(cookie_token, expected_prev):
+        request.state.installation_access = True
         return await call_next(request)
 
     return JSONResponse(status_code=401, content={"detail": "Unauthorized"})
@@ -374,7 +383,7 @@ def configure(
     m4b_file: str = "m4b-config.json",
 ) -> None:
     """Set config directory for the dashboard API and all routers."""
-    global _config_dir, _api_key
+    global _config_dir, _api_key, _bootstrap_session_salt
     _config_dir = config_dir
     if base_dir is None:
         base_dir = str(install_dir())
@@ -384,6 +393,7 @@ def configure(
 
     # Load API key from user-config if present (do NOT generate here).
     user_cfg_path = get_paths().user_config
+    _bootstrap_session_salt = None if Path(user_cfg_path).is_file() else os.urandom(32)
     try:
         from money4band.core.loader import load_json_config
 
@@ -549,7 +559,7 @@ async def get_status(request: Request) -> dict[str, Any]:
     """Return status of the configured Money4Band projects."""
     status: dict[str, Any] = {
         "dashboard_access": "network" if is_exposed() else "local",
-        "capabilities": {"portable_backups": is_direct_loopback(request)},
+        "capabilities": {"portable_backups": can_manage_installation(request)},
         "containers": [],
     }
     try:

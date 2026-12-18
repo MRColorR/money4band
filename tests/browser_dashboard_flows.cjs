@@ -95,7 +95,7 @@ async function dashboardLoadsOnlyItsScripts(browser) {
   }
 }
 
-async function remoteOverviewSkipsPortableBackups(browser) {
+async function overviewSkipsPortableBackupsWithoutAccess(browser) {
   const page = await servedPage(browser, (url) => {
     if (url === "/api/status") return {
       ...registry[url],
@@ -109,7 +109,7 @@ async function remoteOverviewSkipsPortableBackups(browser) {
   });
   try {
     await page.goto(origin);
-    await page.getByText("Open the dashboard on the Money4Band host using localhost to manage portable backups.").waitFor();
+    await page.getByText("Sign in with the API key to manage portable backups.").waitFor();
     assert.deepEqual(requests, []);
     assert.equal(await page.getByRole("button", { name: "Create portable backup" }).count(), 0);
     await page.getByRole("button", { name: "Refresh status" }).click();
@@ -467,7 +467,9 @@ async function portableBackupUsesSessionAndConfirmsRestore(browser) {
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const baseUrl = "http://127.0.0.1:" + server.address().port;
-  const page = await servedPage(browser, undefined, baseUrl);
+  const page = await servedPage(browser, (url) => {
+    if (url === "/api/status") return { ...registry[url], dashboard_access: "network" };
+  }, baseUrl);
   let created = false;
   const restores = [];
   await page.context().addCookies([{ name: "fixture_session", value: "active", url: baseUrl, httpOnly: true }]);
@@ -556,7 +558,7 @@ async function run() {
     dashboardDistinguishesDockerAndApiFailures, dashboardGroupsContainersByComposeProject, setupProviderWithGeneratedId, fieldBoundariesMeetNonTextContrast,
     importReviewKeepsKeyboardFocus, staleImportPreviewIsDiscarded,
     updateCanBeRetriedAfterBusyResponse, rollbackRequiresConfirmation,
-    portableBackupUsesSessionAndConfirmsRestore, remoteOverviewSkipsPortableBackups,
+    portableBackupUsesSessionAndConfirmsRestore, overviewSkipsPortableBackupsWithoutAccess,
     darkThemeDefaultsAndRemembersTheSwitch, pinnedReferralKeepsMatchingCredit];
   try {
     for (const test of tests) {
