@@ -44,6 +44,8 @@ Our maintainers and community **research** every app, **verify** its background,
 - **🚀 Guided setup and automation.** Pick your apps and enter your credentials. Money4Band generates the Compose configuration, and you can automate app and stack management through the [CLI](docs/cli-reference.md) or [REST API](docs/dashboard-api.md).
 - **🛟 Backups and notifications.** Money4Band encrypts saved app credentials, provides backup and restore commands, and can send stack notifications to Discord or Telegram.
 
+![The Money4Band interactive menu opens the browser dashboard, which shows four example containers running in dark mode.](docs/dashboard-demo.gif)
+
 Explore [optional community apps and add-ons](docs/app-management.md), including reward-claim helpers for select providers, when their terms permit them.
 
 <a name="getting-started"></a>
@@ -57,8 +59,6 @@ Explore [optional community apps and add-ons](docs/app-management.md), including
 Download Money4Band from the [latest stable release](https://github.com/MRColorR/money4band/releases/latest).
 The [installation guide](docs/getting-started.md#option-a---download-the-binary-recommended)
 shows which file to pick for Windows, macOS, or Linux and how to open it.
-
-![The Money4Band interactive menu opens the browser dashboard, which shows four example containers running in dark mode.](docs/dashboard-demo.gif)
 
 1. **Start Docker.** See the [requirements and setup instructions](docs/getting-started.md#prerequisites) for your system.
 2. **Open Money4Band and choose Setup Apps.** Pick apps from the [table below](#supported-apps), create provider accounts, and enter the account details or keys they ask for.
