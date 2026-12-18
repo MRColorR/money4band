@@ -16,7 +16,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Move a stopped installation between hosts with a portable archive containing
   settings, encryption keys, bind-mounted data, and managed Docker volumes.
   Create and restore portable archives from the interactive menu or dashboard,
-  or automate them through the local API.
+  or automate them through the API.
 - Choose a specific release in System Info or the dashboard for rollback.
 - Read recent Docker logs with `m4b stack logs`, including after Money4Band
   removes the temporary credential file.

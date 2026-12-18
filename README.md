@@ -38,7 +38,7 @@ Our maintainers and community **research** every app, **verify** its background,
 
 - **🧊 Multiplatform and lightweight Docker stack.** Run the apps you select on Windows, macOS, or Linux and set CPU and memory limits per app. Choose the [release asset for your OS and CPU](docs/getting-started.md#option-a---download-the-binary-recommended).
 - **🔄 Automatic app updates.** Optionally enable Watchtower to keep eligible app images up to date. Check for Money4Band updates through **System Info** or `m4b update`.
-- **📊 Web dashboard.** Monitor container health and resource usage, then start, stop, or restart apps from your browser. Providers show earnings and payouts in their own dashboards.
+- **📊 Web dashboard.** Check live container status, manage the stack, and find provider links from your browser. Providers show earnings and payouts in their own dashboards.
 - **🌍 Multi-proxy support.** Start with your own connection or create separate instances from a proxy list for apps that permit proxies. Check your connection with `m4b ip`.
 - **🔒 Safer than installing each app directly.** Each app runs in an isolated Docker container, keeping its dependencies separate and reducing exposure of your host system.
 - **🚀 Guided setup and automation.** Pick your apps and enter your credentials. Money4Band generates the Compose configuration, and you can automate app and stack management through the [CLI](docs/cli-reference.md) or [REST API](docs/dashboard-api.md).
@@ -58,11 +58,14 @@ Download Money4Band from the [latest stable release](https://github.com/MRColorR
 The [installation guide](docs/getting-started.md#option-a---download-the-binary-recommended)
 shows which file to pick for Windows, macOS, or Linux and how to open it.
 
-![First run in three steps: start Docker, choose Setup Apps, then choose Start apps stack.](docs/quick-start.svg)
+![The Money4Band interactive menu opens the browser dashboard, which shows four example containers running in dark mode.](docs/dashboard-demo.gif)
 
 1. **Start Docker.** See the [requirements and setup instructions](docs/getting-started.md#prerequisites) for your system.
 2. **Open Money4Band and choose Setup Apps.** Pick apps from the [table below](#supported-apps), create provider accounts, and enter the account details or keys they ask for.
 3. **Choose Start apps stack** to run the apps you selected. Check whether they started in the [web dashboard](docs/dashboard-api.md) or with the [status command](docs/cli-reference.md#status).
+
+To open the dashboard, choose **M4B Dashboard and APIs** → **Start Dashboard + API (local-only, background)**,
+or run `m4b dashboard start --background`. Open the address Money4Band prints.
 
 > [!TIP]
 > For a first run, leave proxies off to use your usual internet connection. You can set up a proxy later for apps that permit it. See the [proxy setup guide](docs/proxy-setup.md).
