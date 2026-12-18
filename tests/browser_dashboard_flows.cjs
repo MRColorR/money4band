@@ -421,6 +421,32 @@ async function updateCanBeRetriedAfterBusyResponse(browser) {
   }
 }
 
+async function updateCheckReportsGitHubRateLimit(browser) {
+  const page = await servedPage(browser);
+  const detail = "Could not check for updates. GitHub API rate limit reached. Try again later.";
+  let attempts = 0;
+  await page.route(origin + "/api/update/check", (route) => {
+    attempts += 1;
+    return route.fulfill(attempts === 2
+      ? { status: 503, json: { detail } }
+      : { json: { current_version: "5.2.0", update_available: true, latest_version: "5.2.1" } });
+  });
+  try {
+    await page.goto(origin);
+    const check = page.getByRole("button", { name: "Check for updates" });
+    const install = page.getByRole("button", { name: "Install update", exact: true });
+    await check.click();
+    await install.waitFor({ state: "visible" });
+    await check.click();
+    await page.getByText(detail, { exact: true }).waitFor();
+    await install.waitFor({ state: "hidden" });
+    await check.click();
+    await install.waitFor({ state: "visible" });
+  } finally {
+    await page.close();
+  }
+}
+
 async function rollbackRequiresConfirmation(browser) {
   const page = await servedPage(browser);
   const versions = [];
@@ -557,7 +583,7 @@ async function run() {
   const tests = [startFromSkipFragment, dashboardLoadsOnlyItsScripts, dashboardDistinguishesOwnershipFromEmptyStack,
     dashboardDistinguishesDockerAndApiFailures, dashboardGroupsContainersByComposeProject, setupProviderWithGeneratedId, fieldBoundariesMeetNonTextContrast,
     importReviewKeepsKeyboardFocus, staleImportPreviewIsDiscarded,
-    updateCanBeRetriedAfterBusyResponse, rollbackRequiresConfirmation,
+    updateCanBeRetriedAfterBusyResponse, updateCheckReportsGitHubRateLimit, rollbackRequiresConfirmation,
     portableBackupUsesSessionAndConfirmsRestore, overviewSkipsPortableBackupsWithoutAccess,
     darkThemeDefaultsAndRemembersTheSwitch, pinnedReferralKeepsMatchingCredit];
   try {

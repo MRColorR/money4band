@@ -56,7 +56,8 @@
         && (path.startsWith("/api/stack/") || path === "/api/update/apply");
       const portableError = path.startsWith(portablePath)
         && [400, 409, 413, 415, 422, 503].includes(response.status);
-      if (operationConflict || portableError) {
+      const updateCheckUnavailable = path === "/api/update/check" && response.status === 503;
+      if (operationConflict || portableError || updateCheckUnavailable) {
         const payload = await response.json().catch(() => ({}));
         if (typeof payload.detail === "string") error.message = payload.detail;
       }
@@ -273,8 +274,12 @@
         ? "Version " + latestVersion + " is available."
         : "You are running version " + release.current_version + ". No update is available.");
       get("#install-update").hidden = !latestVersion;
-    } catch {
-      message("#update-status", "Could not check for updates. Try again.", true);
+    } catch (error) {
+      latestVersion = undefined;
+      get("#install-update").hidden = true;
+      message("#update-status", error.status === 503
+        ? error.message
+        : "Could not check for updates. Try again.", true);
     } finally {
       setReleaseBusy(false);
     }

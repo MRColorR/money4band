@@ -27,11 +27,14 @@ async def check_update(
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
     """Check if a newer version of M4B is available."""
-    from money4band.updater import check_for_update
+    from money4band.updater import UpdateCheckError, check_for_update
 
     m4b = with_installed_version(load_m4b_config(), base_dir=paths.base_dir)
     current = m4b.get("project", {}).get("project_version", "0.0.0")
-    latest = check_for_update(m4b)
+    try:
+        latest = check_for_update(m4b, raise_on_error=True)
+    except UpdateCheckError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
 
     return {
         "current_version": current,
@@ -56,11 +59,14 @@ def apply_update(
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, str]:
     """Apply an update to the specified (or latest) version."""
-    from money4band.updater import apply_update, check_for_update
+    from money4band.updater import UpdateCheckError, apply_update, check_for_update
 
     with config_write_lock(paths.user_config):
         m4b = with_installed_version(load_m4b_config(), base_dir=paths.base_dir)
-        target = payload.version or check_for_update(m4b)
+        try:
+            target = payload.version or check_for_update(m4b, raise_on_error=True)
+        except UpdateCheckError as exc:
+            raise HTTPException(status_code=503, detail=str(exc)) from exc
         if not target:
             raise HTTPException(status_code=400, detail="No update available")
 

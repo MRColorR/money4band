@@ -1142,6 +1142,29 @@ class TestUpdateRouter:
         assert resp.status_code == 200
         assert resp.json()["update_available"] is False
 
+    def test_check_and_apply_report_unavailable_github_check(self, client, tmp_path):
+        import httpx
+
+        transport = httpx.MockTransport(
+            lambda request: httpx.Response(403, headers={"X-RateLimit-Remaining": "0"})
+        )
+        local = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
+        with (
+            httpx.Client(transport=transport) as github,
+            patch("money4band.updater.get_client", return_value=github),
+            patch(
+                "money4band.updater._cache_path", return_value=tmp_path / "update.json"
+            ),
+            patch("money4band.updater.apply_update") as updater,
+        ):
+            checked = client.get("/api/update/check")
+            applied = local.post("/api/update/apply", json={})
+
+        updater.assert_not_called()
+        for result in (checked, applied):
+            assert result.status_code == 503
+            assert "GitHub API rate limit reached" in result.json()["detail"]
+
     def test_apply_update(self, client):
         local = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
         with (

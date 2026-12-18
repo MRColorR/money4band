@@ -3,6 +3,13 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+### Fixed
+
+- Report when GitHub is unavailable or rate-limits an update check. Retry failed
+  checks without treating them as proof that Money4Band is up to date.
+
 ## [5.2.0]
 
 ### Added

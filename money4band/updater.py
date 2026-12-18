@@ -62,7 +62,7 @@ def _read_cache() -> dict[str, Any] | None:
         latest = data.get("latest")
         if not isinstance(ts, (int, float)):
             return None
-        if latest is not None and not isinstance(latest, str):
+        if not isinstance(latest, str):
             return None
         if time.time() - ts < _CACHE_TTL:
             return data
@@ -71,7 +71,7 @@ def _read_cache() -> dict[str, Any] | None:
     return None
 
 
-def _write_cache(latest_version: str | None, current_version: str) -> None:
+def _write_cache(latest_version: str, current_version: str) -> None:
     """Persist the update check result with a timestamp."""
     payload = {
         "ts": time.time(),
@@ -162,6 +162,13 @@ class Version:
         return not self.__eq__(other)
 
 
+class UpdateCheckError(RuntimeError):
+    """The release server could not provide an update result."""
+
+    def __init__(self, reason: str) -> None:
+        super().__init__(f"Could not check for updates. {reason}")
+
+
 def get_latest_releases(count: int = 5) -> list[dict[str, Any]]:
     owner = "MRColorR"
     repo = "money4band"
@@ -196,16 +203,25 @@ def get_latest_releases(count: int = 5) -> list[dict[str, Any]]:
             )
         stripped_releases.sort(key=lambda x: x["version"], reverse=True)
         return stripped_releases[:count]
-    except httpx.ConnectError as e:
-        raise RuntimeError(f"Cannot reach GitHub API: {e}") from e
-    except httpx.TimeoutException as e:
-        raise RuntimeError(
-            f"GitHub API timed out after {http_client.REQUEST_TIMEOUT}s"
-        ) from e
-    except httpx.HTTPStatusError as e:
-        raise RuntimeError(f"GitHub API HTTP error: {e}") from e
-    except json.JSONDecodeError as e:
-        raise RuntimeError("Failed to parse GitHub API response") from e
+    except httpx.TimeoutException as exc:
+        raise UpdateCheckError(
+            f"GitHub API timed out after {http_client.REQUEST_TIMEOUT}s."
+        ) from exc
+    except httpx.RequestError as exc:
+        raise UpdateCheckError("Cannot reach GitHub API. Try again later.") from exc
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        if status == 429 or (
+            status == 403 and exc.response.headers.get("X-RateLimit-Remaining") == "0"
+        ):
+            raise UpdateCheckError(
+                "GitHub API rate limit reached. Try again later."
+            ) from exc
+        raise UpdateCheckError(
+            f"GitHub API HTTP error {status}. Try again later."
+        ) from exc
+    except json.JSONDecodeError as exc:
+        raise UpdateCheckError("Failed to parse GitHub API response.") from exc
 
 
 def check_update_available(m4b_config_path_or_dict: str | dict[str, Any]) -> None:
@@ -256,34 +272,33 @@ def is_git_install() -> bool:
     return os.path.isdir(git_dir)
 
 
-def check_for_update(m4b_config: dict[str, Any]) -> str | None:
-    """Check whether a newer version is available, using the 15-min cache.
+def check_for_update(
+    m4b_config: dict[str, Any], *, raise_on_error: bool = False
+) -> str | None:
+    """Check for a newer version and cache successful lookups.
 
-    Returns the latest version string if an update is available, else None.
+    Callers that report a check result can request an UpdateCheckError on failure.
+    Background checks can continue silently.
     """
     current_str = m4b_config.get("project", {}).get("project_version", "0.0.0")
     current = Version.from_string(current_str)
 
     cached = _read_cache()
     if cached is not None:
-        latest_str: str | None = cached.get("latest")
-        if latest_str is None:
-            return None
+        latest_str: str = cached["latest"]
         try:
-            if current < Version.from_string(latest_str):
-                return latest_str
+            return latest_str if current < Version.from_string(latest_str) else None
         except ValueError:
             pass
-        return None
 
     try:
         releases = get_latest_releases(count=1)
-    except RuntimeError:
-        _write_cache(None, str(current))
+    except UpdateCheckError:
+        if raise_on_error:
+            raise
         return None
 
     if not releases:
-        _write_cache(None, str(current))
         return None
 
     latest = releases[0]["version"]

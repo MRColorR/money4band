@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from money4band.updater import (
+    UpdateCheckError,
     Version,
     _apply_git_update,
     _backup_preserved_files,
@@ -125,12 +126,59 @@ class TestCheckForUpdate:
         monkeypatch.setattr("money4band.updater._cache_path", lambda: cache_file)
 
         def fail(*a, **kw):
-            raise RuntimeError("network error")
+            raise UpdateCheckError("network error")
 
         monkeypatch.setattr("money4band.updater.get_latest_releases", fail)
 
         config = {"project": {"project_version": "5.0.0"}}
         assert check_for_update(config) is None
+
+
+@pytest.mark.parametrize(
+    ("status", "headers", "reason"),
+    [
+        (403, {"X-RateLimit-Remaining": "0"}, "GitHub API rate limit reached"),
+        (403, {}, "GitHub API HTTP error 403"),
+        (429, {}, "GitHub API rate limit reached"),
+    ],
+)
+def test_update_reports_unavailable_github_check(
+    tmp_path, monkeypatch, capsys, status, headers, reason
+):
+    import httpx
+
+    from money4band.system.info import update_installation
+
+    cache = tmp_path / "update-cache.json"
+    monkeypatch.setattr("money4band.updater._cache_path", lambda: cache)
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(status, headers=headers)
+    )
+    config = {"project": {"project_version": "5.2.0"}}
+    with httpx.Client(transport=transport) as client:
+        monkeypatch.setattr("money4band.updater.get_client", lambda: client)
+        result = update_installation(config, base_dir=str(tmp_path))
+
+    captured = capsys.readouterr().out
+    assert "up to date" not in captured, captured
+    assert "Could not check for updates" in captured and reason in captured
+    assert result is False
+    assert not cache.exists()
+
+
+def test_legacy_failed_check_cache_allows_retry(tmp_path, monkeypatch):
+    cache = tmp_path / "update-cache.json"
+    cache.write_text(
+        json.dumps({"ts": time.time(), "latest": None, "current": "5.2.0"}),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr("money4band.updater._cache_path", lambda: cache)
+    monkeypatch.setattr(
+        "money4band.updater.get_latest_releases",
+        lambda count=1: [{"version": Version(5, 2, 1)}],
+    )
+
+    assert check_for_update({"project": {"project_version": "5.2.0"}}) == "5.2.1"
 
 
 class TestIsGitInstall:

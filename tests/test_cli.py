@@ -95,7 +95,8 @@ def test_update_reports_installed_version_with_custom_config(
     project.write_bytes(original)
     checked = []
 
-    def check_for_update(config):
+    def check_for_update(config, *, raise_on_error=False):
+        assert raise_on_error
         checked.append(config["project"])
         return "5.2.1"
 
@@ -362,7 +363,7 @@ class TestHandlerArguments:
         )
         monkeypatch.setattr(
             "money4band.updater.check_for_update",
-            lambda cfg: (received.update(cfg=cfg), None)[1],
+            lambda cfg, **kwargs: (received.update(cfg=cfg), None)[1],
         )
         from main import _cmd_update
 

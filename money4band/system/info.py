@@ -20,7 +20,7 @@ from money4band.core.loader import (
 from money4band.core.mutation import InstallationBusyError, installation_mutation
 from money4band.system import detector
 from money4band.ui.cls import cls
-from money4band.updater import check_for_update
+from money4band.updater import UpdateCheckError, check_for_update
 
 # ---------------------------------------------------------------------------
 # DNS helpers: reference data (presets, modes) in m4b-config; user selection in user-config.
@@ -206,12 +206,16 @@ def show_system_info(
 
     # ---- Version & update ----
     version = m4b_config.get("project", {}).get("project_version", "?")
-    new_version = check_for_update(m4b_config)
-    update_str = (
-        f"{Fore.YELLOW}v{new_version} available{Style.RESET_ALL}"
-        if new_version
-        else f"{Fore.GREEN}up to date{Style.RESET_ALL}"
-    )
+    try:
+        new_version = check_for_update(m4b_config, raise_on_error=True)
+    except UpdateCheckError as exc:
+        update_str = f"{Fore.YELLOW}{exc}{Style.RESET_ALL}"
+    else:
+        update_str = (
+            f"{Fore.YELLOW}v{new_version} available{Style.RESET_ALL}"
+            if new_version
+            else f"{Fore.GREEN}up to date{Style.RESET_ALL}"
+        )
 
     # ---- OS & architecture ----
     device = user_config.get("device_info", {})
@@ -364,7 +368,12 @@ def update_installation(
     from money4band.updater import apply_update, check_for_update
 
     m4b_config = with_installed_version(m4b_config, base_dir=base_dir)
-    new_version = version or check_for_update(m4b_config)
+    try:
+        new_version = version or check_for_update(m4b_config, raise_on_error=True)
+    except UpdateCheckError as exc:
+        print(f"{Fore.YELLOW}{exc}{Style.RESET_ALL}")
+        return False
+
     if not new_version:
         print(f"{Fore.GREEN}M4B is up to date.{Style.RESET_ALL}")
         return True

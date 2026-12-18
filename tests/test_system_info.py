@@ -125,7 +125,9 @@ def test_system_info_uses_the_effective_catalog_for_counts(
     monkeypatch.setattr(
         "money4band.core.loader.load_app_config_with_overlays", effective
     )
-    monkeypatch.setattr("money4band.system.info.check_for_update", lambda *_: None)
+    monkeypatch.setattr(
+        "money4band.system.info.check_for_update", lambda *_, **_options: None
+    )
     monkeypatch.setattr("money4band.system.info.shutil.which", lambda *_: None)
     monkeypatch.setattr("money4band.system.info.cls", lambda: None)
     monkeypatch.setattr("builtins.input", lambda *_: "b")
@@ -515,6 +517,29 @@ class TestSystemInfo:
         captured = capsys.readouterr()
         assert "6.0.0" in captured.out
         assert "available" in captured.out
+
+    def test_show_system_info_reports_failed_update_check(self, capsys):
+        from money4band.system.info import show_system_info
+        from money4band.updater import UpdateCheckError
+
+        with (
+            patch(
+                "money4band.system.info.check_for_update",
+                side_effect=UpdateCheckError("GitHub API rate limit reached."),
+            ),
+            patch(
+                "money4band.system.info.detector.get_system_memory_and_cores",
+                return_value=(8192, 4),
+            ),
+            patch(
+                "money4band.docker.compose_builder.get_compose_files", return_value=[]
+            ),
+        ):
+            show_system_info(_M4B_CONFIG, _APP_CONFIG, _USER_CONFIG)
+
+        output = capsys.readouterr().out
+        assert "GitHub API rate limit reached" in output
+        assert "up to date" not in output
 
     def test_show_system_info_docker_installed(self, capsys):
         """When docker is installed and running, multiarch info is shown."""
