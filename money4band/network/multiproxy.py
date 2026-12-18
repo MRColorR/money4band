@@ -26,6 +26,7 @@ from money4band.docker.generator import (
     generate_env_file,
     generate_uuid,
 )
+from money4band.docker.helper import local_proxy_directories
 from money4band.docker.stop import stop_proxy_instances
 
 logger = logging.getLogger(__name__)
@@ -262,12 +263,15 @@ def setup_multiproxy_instances(
     base_subnet = m4b_config["network"]["subnet"]
     base_netmask = int(m4b_config["network"]["netmask"])
 
-    if os.path.isdir(instances_dir) and os.listdir(instances_dir) and not reconcile:
+    directories = local_proxy_directories(instances_dir)
+    reserved_names = os.listdir(instances_dir) if os.path.isdir(instances_dir) else []
+    if reserved_names and not reconcile:
         if ask_question_yn(
             f"Existing proxy instances found in '{instances_dir}'. Do you want to delete them?",
             default=True,
         ):
-            stop_proxy_instances(instances_dir)
+            if not stop_proxy_instances(instances_dir):
+                return []
             if not safe_rmtree(instances_dir):
                 print(
                     f"{Fore.RED}Failed to remove existing instances. Aborting setup.{Style.RESET_ALL}"
@@ -275,21 +279,21 @@ def setup_multiproxy_instances(
                 time.sleep(sleep_time)
                 return []
             os.makedirs(instances_dir, exist_ok=True)
+            directories = []
+            reserved_names = []
         else:
             print(
                 f"{Fore.YELLOW}Keeping existing instances alongside new ones.{Style.RESET_ALL}"
             )
 
     existing = sorted(
-        name
-        for name in (os.listdir(instances_dir) if os.path.isdir(instances_dir) else [])
-        if os.path.isfile(os.path.join(instances_dir, name, "user-config.json"))
+        path.name for path in directories if (path / "user-config.json").is_file()
     )
     current = user_config["proxies"].get("instance_projects", existing)
     ordered_instances = [name for name in current if name in existing]
     ordered_instances += [name for name in existing if name not in ordered_instances]
     active_instances: list[str] = []
-    used_project_names.update(existing)
+    used_project_names.update(reserved_names)
 
     # Keep a global reservation set to avoid collisions with existing/main/new instances.
     reserved_ports = collect_assigned_ports(user_config)

@@ -4,6 +4,7 @@ import json
 import logging
 import os
 import platform
+import re
 import threading
 from pathlib import Path
 
@@ -12,6 +13,7 @@ from colorama import Fore, Style, just_fix_windows_console
 from money4band.core import loader
 from money4band.docker.app_state import run_with_state
 from money4band.docker.helper import (
+    UnsafeDeploymentPathError,
     check_deployment_project,
     check_required_files,
     compose_project_conflicts,
@@ -19,6 +21,7 @@ from money4band.docker.helper import (
     get_compose_project_name,
     is_user_in_docker_group,
     is_user_root,
+    local_proxy_directories,
     run_docker_command,
     show_spinner,
 )
@@ -80,28 +83,18 @@ def stop_stack(
             compose_dir = "."
         env_file = os.path.join(compose_dir, ".env")
 
-        # Read COMPOSE_PROJECT_NAME from the .env file
-        project_name = get_compose_project_name(env_file)
-
-        # Build the docker compose command, adding -p flag if project_name was found
-        command = ["docker", "compose"]
-
-        if project_name and compose_project_conflicts(
-            project_name, compose_dir, use_sudo=use_sudo
-        ):
+        # Older or incomplete deployments may have lost both generated env files.
+        # Keep Compose scoped to the selected installation even in that case.
+        project_name = get_compose_project_name(env_file) or instance_name
+        if not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", project_name):
+            print("Cannot stop the stack without a valid Compose project name.")
+            return False
+        if compose_project_conflicts(project_name, compose_dir, use_sudo=use_sudo):
             print(f"Docker project '{project_name}' belongs to another installation.")
             return False
-        if project_name:
-            command.extend(["-p", project_name])
-            logger.info(
-                f"Using project name '{project_name}' for stopping instance '{instance_name}'"
-            )
-        else:
-            logger.warning(
-                f"COMPOSE_PROJECT_NAME not found in {env_file}, relying on Docker Compose defaults"
-            )
+        command = ["docker", "compose", "-p", project_name]
 
-        if project_name and not os.path.isfile(env_file):
+        if not os.path.isfile(env_file):
             # The successful start securely wiped .env (credentials must
             # not persist on disk). Loading the compose file now would
             # fail interpolation on ${APP_*} vars, so run `down` by
@@ -183,10 +176,8 @@ def stop_proxy_instances(
         any instance failed to stop.
     """
     try:
-        instances = os.listdir(instances_dir)
-    except FileNotFoundError:
-        return True
-    except OSError as exc:
+        instances = local_proxy_directories(instances_dir)
+    except (OSError, UnsafeDeploymentPathError) as exc:
         logger.error("Cannot list proxy instances in '%s': %s", instances_dir, exc)
         return False
 
@@ -197,9 +188,9 @@ def stop_proxy_instances(
 
     all_ok = True
     print(f"{Fore.YELLOW}Stopping multi-proxy instances...{Style.RESET_ALL}")
-    for instance in instances:
-        instance_dir = os.path.join(instances_dir, instance)
-        instance_files = get_compose_files(instance_dir)
+    for instance_dir in instances:
+        instance = instance_dir.name
+        instance_files = get_compose_files(str(instance_dir))
         if not instance_files:
             compose_file = os.path.join(instance_dir, "docker-compose.yaml")
             if os.path.isfile(compose_file):
@@ -257,6 +248,11 @@ def stop_all_stacks(
         create_docker_group_if_needed()
 
     try:
+        try:
+            local_proxy_directories(instances_dir)
+        except (OSError, UnsafeDeploymentPathError) as exc:
+            logger.error("Cannot list proxy instances in '%s': %s", instances_dir, exc)
+            return False
         stopped = stop_stack(
             main_compose_file,
             main_instance_name,

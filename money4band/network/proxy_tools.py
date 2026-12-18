@@ -11,7 +11,11 @@ from colorama import Fore, Style, just_fix_windows_console
 from money4band.core.dumper import write_json
 from money4band.core.loader import load_json_config
 from money4band.core.mutation import InstallationBusyError, installation_mutation
-from money4band.docker.helper import get_active_profiles
+from money4band.docker.helper import (
+    UnsafeDeploymentPathError,
+    get_active_profiles,
+    local_proxy_directories,
+)
 from money4band.docker.stack_files import prepare_stack_files
 from money4band.docker.start import start_all_stacks
 from money4band.network.networker import validate_proxy_list
@@ -155,9 +159,15 @@ def update_multiproxy_instances(
         return
 
     configured_instances = user_config["proxies"].get("instance_projects")
-    found_instances = (
-        sorted(os.listdir(instances_dir)) if os.path.isdir(instances_dir) else []
-    )
+    instance_directory = Path(instances_dir).absolute()
+    if instance_directory.parent.resolve() != Path.cwd().resolve():
+        print("The proxy instance folder must be in this Money4Band installation.")
+        return
+    try:
+        found_instances = [path.name for path in local_proxy_directories(instances_dir)]
+    except (OSError, UnsafeDeploymentPathError) as exc:
+        print(f"Could not inspect proxy instances: {exc}")
+        return
     instances = (
         found_instances
         if configured_instances is None
@@ -182,10 +192,6 @@ def update_multiproxy_instances(
         elif old_url:
             active_urls.append(old_url)
 
-    instance_directory = Path(instances_dir).resolve()
-    if instance_directory.parent != Path.cwd().resolve():
-        print("The proxy instance folder must be in this Money4Band installation.")
-        return
     if len(proxies) < 1 + len(instances):
         print("Remaining proxy instances will keep their saved addresses.")
 

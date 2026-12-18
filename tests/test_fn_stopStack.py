@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 import pytest
 
@@ -17,6 +17,9 @@ from money4band.docker.stop import (
 def isolated_app_state(monkeypatch):
     monkeypatch.setattr(
         "money4band.docker.app_state._legacy_containers", lambda *a, **kw: ()
+    )
+    monkeypatch.setattr(
+        "money4band.docker.stop.compose_project_conflicts", Mock(return_value=False)
     )
 
 
@@ -229,19 +232,38 @@ class TestStopStackProjectName:
         idx = cmd.index("-p")
         assert cmd[idx + 1] == "my-proj"
 
-    @patch("money4band.docker.stop.run_docker_command", return_value=0)
-    @patch("money4band.docker.stop.is_user_root", return_value=True)
-    @patch("money4band.docker.stop.get_compose_project_name", return_value=None)
-    def test_no_project_name_omits_p_flag(self, _proj, _root, mock_run) -> None:
-        stop_stack("docker-compose.yaml", skip_questions=True)
-        cmd = mock_run.call_args[0][0]
-        assert "-p" not in cmd
+    @pytest.mark.parametrize("foreign", [False, True])
+    def test_no_saved_project_verifies_configured_project(self, tmp_path, foreign):
+        compose = tmp_path / "docker-compose.yaml"
+        compose.write_text("services: {}\n", encoding="utf-8")
+        with (
+            patch(
+                "money4band.docker.stop.compose_project_conflicts", return_value=foreign
+            ) as check,
+            patch("money4band.docker.stop.is_user_root", return_value=True),
+            patch("money4band.docker.stop.run_docker_command", return_value=0) as run,
+            patch("money4band.docker.stop._notify_event"),
+        ):
+            stopped = stop_stack(str(compose), "configured", skip_questions=True)
+        check.assert_called_once_with("configured", str(tmp_path), use_sudo=False)
+        assert stopped is not foreign
+        if foreign:
+            run.assert_not_called()
+        else:
+            assert run.call_args.args[0] == [
+                "docker",
+                "compose",
+                "-p",
+                "configured",
+                "down",
+            ]
 
     @patch("money4band.docker.stop.run_docker_command", return_value=0)
     @patch("money4band.docker.stop.is_user_root", return_value=True)
     @patch("money4band.docker.stop.get_compose_project_name", return_value=None)
-    def test_all_profiles_activated(self, _proj, _root, mock_run) -> None:
-        stop_stack("docker-compose.yaml", skip_questions=True)
+    def test_all_profiles_activated(self, _proj, _root, mock_run, tmp_path) -> None:
+        (tmp_path / ".env").write_text("FIXTURE=true\n", encoding="utf-8")
+        stop_stack(str(tmp_path / "docker-compose.yaml"), skip_questions=True)
         cmd = mock_run.call_args[0][0]
         for profile in ("monitoring", "proxy"):
             assert profile in cmd, f"profile {profile} missing from command"

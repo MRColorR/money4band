@@ -16,12 +16,14 @@ from money4band.docker.app_state import run_with_state, storage_files
 from money4band.docker.env_builder import secure_delete_env
 from money4band.docker.generator import generate_container_url_list
 from money4band.docker.helper import (
+    UnsafeDeploymentPathError,
     check_deployment_project,
     compose_project_conflicts,
     create_docker_group_if_needed,
     get_compose_project_name,
     is_user_in_docker_group,
     is_user_root,
+    local_proxy_directories,
     run_docker_command,
     show_spinner,
 )
@@ -255,7 +257,11 @@ def start_all_stacks(
     """
     from money4band.ui.prompt import pause
 
-    instance_names = os.listdir(instances_dir) if os.path.isdir(instances_dir) else []
+    try:
+        instance_names = [path.name for path in local_proxy_directories(instances_dir)]
+    except (OSError, UnsafeDeploymentPathError) as exc:
+        logger.error("Cannot list proxy instances in '%s': %s", instances_dir, exc)
+        return False
     if instance_projects is not None:
         missing = [
             name
@@ -644,8 +650,9 @@ def check_saved_proxy_stacks(
     )
     paths = [Path(base_dir) / "docker-compose.yaml"]
     stored = config.get("proxies", {}).get("instance_projects")
-    instance_dirs = (Path(base_dir) / "m4b_proxy_instances").glob(
-        "*/docker-compose.yaml"
+    instance_dirs = (
+        path / "docker-compose.yaml"
+        for path in local_proxy_directories(Path(base_dir) / "m4b_proxy_instances")
     )
     paths.extend(
         path for path in instance_dirs if stored is None or path.parent.name in stored

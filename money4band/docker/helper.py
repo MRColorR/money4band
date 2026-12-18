@@ -18,6 +18,57 @@ from colorama import Fore, Style
 logger = logging.getLogger(__name__)
 
 
+class UnsafeDeploymentPathError(ValueError):
+    """A managed deployment path does not stay in the installation."""
+
+
+def require_local_deployment_path(path: Path) -> None:
+    """Require a path under the resolved installation to have no aliases."""
+    try:
+        if path.resolve() == path:
+            return
+    except (OSError, RuntimeError, ValueError):
+        pass
+    raise UnsafeDeploymentPathError(
+        "Deployment files must stay within this Money4Band installation."
+    )
+
+
+def local_proxy_directories(
+    instances_dir: str | Path, *, reject_unsafe: bool = False
+) -> list[Path]:
+    """Find real instance directories while allowing an alias of the install root."""
+    supplied = Path(instances_dir).absolute()
+    root = supplied.parent.resolve() / supplied.name
+    require_local_deployment_path(root)
+    try:
+        entries = sorted(root.iterdir())
+    except FileNotFoundError:
+        return []
+    paths = []
+    for entry in entries:
+        try:
+            require_local_deployment_path(entry)
+            if not entry.is_dir():
+                continue
+            for name in (
+                ".env",
+                ".env.meta",
+                "docker-compose.yaml",
+                "m4b-config.json",
+                "app-config.json",
+                "user-config.json",
+            ):
+                require_local_deployment_path(entry / name)
+        except UnsafeDeploymentPathError:
+            if reject_unsafe:
+                raise
+            logger.warning("Skipping a linked proxy deployment path.")
+            continue
+        paths.append(entry)
+    return paths
+
+
 def read_env_var(env_file: str, key: str) -> str | None:
     """Read *key* from an env file, falling back to ``.env.meta``.
 

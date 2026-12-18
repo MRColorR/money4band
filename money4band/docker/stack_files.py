@@ -6,16 +6,18 @@ from tempfile import TemporaryDirectory
 from typing import Any
 
 from money4band.docker.generator import assemble_docker_compose, generate_env_file
+from money4band.docker.helper import require_local_deployment_path
 from money4band.network.multiproxy import setup_multiproxy_instances
 from money4band.system.detector import calculate_resource_limits
 
 
 def _publish(source: Path, destination: Path, backup: Path) -> None:
+    files = [path for path in sorted(source.rglob("*")) if path.is_file()]
+    for path in files:
+        require_local_deployment_path(destination / path.relative_to(source))
     updated: list[tuple[Path, Path, bool]] = []
     try:
-        for path in sorted(source.rglob("*")):
-            if not path.is_file():
-                continue
+        for path in files:
             relative = path.relative_to(source)
             target = destination / relative
             previous = backup / relative
