@@ -158,12 +158,12 @@ def _empty_config(tmp_path):
 
 @pytest.fixture
 def flat_client(_flat_config):
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
 
 
 @pytest.fixture
 def empty_client(_empty_config):
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
 
 
 # ===========================================================================

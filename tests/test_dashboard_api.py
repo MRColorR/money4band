@@ -76,7 +76,7 @@ def client(tmp_path, monkeypatch):
     monkeypatch.setattr(api, "_config_dir", "")
     monkeypatch.setattr(api, "_api_key", "")
     api.configure(str(config), base_dir=str(tmp_path))
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
 
 
 class TestDashboardAPI:

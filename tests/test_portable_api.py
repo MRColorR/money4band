@@ -250,12 +250,7 @@ def test_forwarded_portable_requests_without_key_cannot_use_local_access(
     headers = {"X-Forwarded-For": "127.0.0.1"}
     assert client.get(_ROUTE).status_code == 200
     assert client.get(_ROUTE, headers=headers).status_code == 401
-    assert (
-        client.get("/api/status", headers=headers).json()["capabilities"][
-            "portable_backups"
-        ]
-        is False
-    )
+    assert client.get("/api/status", headers=headers).status_code == 401
 
 
 def test_archive_download_does_not_follow_links(client, paths):

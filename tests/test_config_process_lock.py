@@ -31,7 +31,7 @@ from fastapi.testclient import TestClient
 from money4band.api.server import app, configure
 
 configure(sys.argv[1], sys.argv[1], user_file="custom.json")
-with TestClient(app) as client:
+with TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234)) as client:
     response = client.put("/api/config/user", json={"data":{"settings":{"marker":"new"}}})
     print(response.status_code, response.text)
     assert client.get("/api/config/user").status_code == 200

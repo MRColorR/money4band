@@ -87,6 +87,7 @@ its query string, remove the query string before opening the bookmark.
 For remote access, use an HTTPS reverse proxy that preserves the browser's
 Host header. Configure Uvicorn to trust forwarding headers only from that proxy.
 Keep the plain HTTP listener on a private interface.
+Generate an API key on the host before connecting through the proxy.
 
 ### CLI / cURL (Bearer token)
 

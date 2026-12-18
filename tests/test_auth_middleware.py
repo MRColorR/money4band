@@ -26,6 +26,7 @@ def _clean_state():
     saved_key = api._api_key
     saved_exposed = api._exposed
     saved_log = api._rate_log.copy()
+    api._rate_log.clear()
     yield
     api._api_key = saved_key
     api._exposed = saved_exposed
@@ -43,10 +44,10 @@ def auth_client():
 
 @pytest.fixture()
 def noauth_client():
-    """TestClient with auth *disabled* (no key, not exposed)."""
+    """Direct loopback TestClient for a fresh local dashboard."""
     api._api_key = ""
     api._exposed = False
-    return TestClient(app)
+    return TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
 
 
 # -- Auth middleware -----------------------------------------------------
@@ -194,6 +195,29 @@ class TestAuthMiddleware:
         assert "set-cookie" not in rejected.headers
         assert accepted.status_code == 200
 
+    @pytest.mark.parametrize(
+        ("client_address", "headers", "expected"),
+        [
+            ("127.0.0.1", {}, 200),
+            ("127.0.0.1", {"Forwarded": "for=192.0.2.5"}, 401),
+            ("127.0.0.1", {"X-Forwarded-For": "192.0.2.5"}, 401),
+            ("192.0.2.5", {}, 401),
+        ],
+    )
+    def test_fresh_local_dashboard_only_accepts_direct_loopback(
+        self, client_address, headers, expected
+    ):
+        api._api_key = ""
+        api._exposed = False
+        client = TestClient(
+            app, base_url="http://localhost", client=(client_address, 1234)
+        )
+        with mock.patch.object(api, "_scoped_containers", side_effect=OSError) as read:
+            response = client.get("/api/status", headers=headers)
+        assert response.status_code == expected
+        if expected == 401:
+            read.assert_not_called()
+
     def test_exposed_requires_auth_even_without_key(self):
         """When exposed, requests are rejected even if no key is configured."""
         api._api_key = ""
@@ -268,17 +292,14 @@ class TestRateLimiter:
 
         assert "10.99.99.99" not in api._rate_log
 
-    def test_loopback_exempt_from_rate_limit(self):
-        """Rate limiting is skipped for loopback IPs and non-exposed mode."""
-        api._api_key = ""
-        api._exposed = False
-        client = TestClient(app)
+    def test_loopback_exempt_from_rate_limit(self, noauth_client: TestClient):
+        """Rate limiting is skipped for direct loopback requests."""
 
         with mock.patch("money4band.api.server._run_docker") as m:
             m.return_value = mock.Mock(returncode=0, stdout="", stderr="")
             # Even with 100 requests, no 429 since not exposed.
             for _ in range(api._RATE_LIMIT + 10):
-                resp = client.get("/api/status")
+                resp = noauth_client.get("/api/status")
                 assert resp.status_code == 200
 
 

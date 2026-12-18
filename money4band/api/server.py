@@ -287,15 +287,8 @@ async def _auth_middleware(request: Request, call_next):  # type: ignore[no-unty
     if path in _PUBLIC_API_PATHS or local:
         return await call_next(request)
 
-    # If no key configured and we're NOT exposed, auth is disabled
-    # (fresh install / tests).  When exposed, always require a key.
     if not _api_key:
-        if _exposed:
-            return JSONResponse(
-                status_code=401,
-                content={"detail": "API key required (server is exposed)"},
-            )
-        return await call_next(request)
+        return JSONResponse(status_code=401, content={"detail": "API key required"})
 
     # All callers must supply a valid token (header or cookie).
     auth = request.headers.get("authorization", "")
