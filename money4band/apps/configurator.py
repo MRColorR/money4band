@@ -323,29 +323,17 @@ def _configure_apps(
             time.sleep(m4b_config.get("system", {}).get("sleep_time", 3))
             continue
 
-        # Port configuration with unified offset logic (instance 0 = main)
-        if "ports" in app["compose_config"]:
-            # This app's own previous ports must not block its re-assignment.
-            own_previous = config.get("ports", [])
-            if not isinstance(own_previous, list):
-                own_previous = [own_previous]
-            for old_port in own_previous:
-                try:
-                    reserved_ports.discard(int(old_port))
-                except (TypeError, ValueError):
-                    pass
-            assigned_ports = assign_app_ports(
-                app_name,
-                app,
-                config,
-                app_index=port_app_index,
-                instance_number=0,
-                reserved_ports=reserved_ports,
-            )
-            # Always store as list for consistency
-            config["ports"] = assigned_ports
-            logger.info(f"Ports for {app_name} set to: {config['ports']}")
-            # Only increment port_app_index for apps that actually have ports
+        if app["compose_config"].get("ports"):
+            if not config.get("ports"):
+                config["ports"] = assign_app_ports(
+                    app_name,
+                    app,
+                    config,
+                    app_index=port_app_index,
+                    instance_number=0,
+                    reserved_ports=reserved_ports,
+                )
+                logger.info("Ports for %s set to: %s", app_name, config["ports"])
             port_app_index += 1
 
         # Set docker_platform based on detected architecture if not already set

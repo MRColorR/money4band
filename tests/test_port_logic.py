@@ -4,12 +4,78 @@ Test port assignment logic to ensure production readiness.
 
 import json
 import os
+import socket
 import tempfile
 import unittest
+from pathlib import Path
 from unittest.mock import patch
 
+from money4band.apps.configurator import _configure_apps
 from money4band.apps.setup import assign_app_ports, collect_assigned_ports
+from money4band.apps.setup_plan import AppEdit, SetupEdit, setup_plan
 from money4band.docker.generator import generate_env_file, substitute_port_placeholders
+from money4band.network import port_manager
+
+
+def _mystnode_bundle():
+    root = Path(__file__).resolve().parents[1]
+    return json.loads(
+        (root / "config/catalog/supported/MYSTNODE.json").read_text(encoding="utf-8")
+    )
+
+
+def test_fresh_mystnode_setup_skips_real_tcp_listener(monkeypatch):
+    app = _mystnode_bundle()
+    catalog = {"supported": {"active": True, "entries": [app]}}
+    edit = SetupEdit(mode="direct", apps={"mystnode": AppEdit(enabled=True)})
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as blocker:
+        blocker.bind(("127.0.0.1", 0))
+        blocker.listen()
+        occupied = blocker.getsockname()[1]
+        monkeypatch.setattr(port_manager, "_port_constants_loaded", True)
+        monkeypatch.setattr(port_manager, "DEFAULT_PORT_BASE", occupied)
+        saved, _ = setup_plan({}, catalog, edit)
+        ports = saved["apps"]["mystnode"]["ports"]
+        assert len(ports) == 1
+        assert ports[0] > occupied
+        assert substitute_port_placeholders(app["compose_config"]["ports"], ports) == [
+            f"{ports[0]}:4449"
+        ]
+        configured_again, _ = setup_plan(saved, catalog, edit)
+        assert configured_again["apps"]["mystnode"]["ports"] == ports
+
+
+def test_interactive_edit_keeps_saved_host_port(monkeypatch):
+    app = _mystnode_bundle()
+    app["flags"] = {}
+    saved = {"apps": {"mystnode": {"enabled": False, "ports": [4449]}}}
+    monkeypatch.setattr("money4band.apps.configurator.ask_question_yn", lambda _: True)
+    monkeypatch.setattr(
+        "money4band.apps.configurator.wait_for_enter", lambda *a, **k: None
+    )
+    monkeypatch.setattr("money4band.apps.configurator.cls", lambda: None)
+    with patch("money4band.apps.configurator.assign_app_ports") as assign:
+        _configure_apps(saved, [app], {})
+        assign.assert_not_called()
+    assert saved["apps"]["mystnode"]["ports"] == [4449]
+
+
+def test_empty_shared_reservation_set_is_updated(monkeypatch):
+    app = _mystnode_bundle()
+    shared = set()
+    monkeypatch.setattr(port_manager, "_port_constants_loaded", True)
+    monkeypatch.setattr(port_manager, "DEFAULT_PORT_BASE", 50000)
+    monkeypatch.setattr(
+        port_manager,
+        "find_next_available_port",
+        lambda start, exclude_ports: next(
+            port for port in range(start, 65536) if port not in exclude_ports
+        ),
+    )
+    first = assign_app_ports("first", app, {}, reserved_ports=shared)
+    second = assign_app_ports("second", app, {}, reserved_ports=shared)
+    assert shared == set(first + second)
+    assert first != second
 
 
 class TestPortLogic(unittest.TestCase):

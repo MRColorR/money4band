@@ -130,9 +130,7 @@
     ],
     "user_config_template": {
         "enabled": false,
-        "ports": [
-            4449
-        ]
+        "ports": []
     },
     "profile": "universal"
 }

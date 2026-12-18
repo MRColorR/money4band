@@ -117,7 +117,8 @@ def assign_app_ports(
     """
     port_count = len(app["compose_config"]["ports"])
     assigned_ports: list[int] = []
-    reserved_ports = reserved_ports or set()
+    if reserved_ports is None:
+        reserved_ports = set()
     _load_port_constants()
 
     # Calculate the base port for this specific app and instance using the unified formula
