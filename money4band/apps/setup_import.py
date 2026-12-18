@@ -525,10 +525,17 @@ def plan_setup_import(
 
 
 def preview_setup_import(
-    source: str, content: str, user_config_path: str, app_config_path: str
+    source: str,
+    content: str,
+    user_config_path: str,
+    app_config_path: str,
+    *,
+    initial_config: dict[str, Any] | None = None,
 ) -> SetupImportPlan:
     """Plan an import against the current installation without saving it."""
-    current = load_json_config(user_config_path)
+    current = (
+        load_json_config(user_config_path) if initial_config is None else initial_config
+    )
     catalog = load_app_config_with_overlays(
         app_config_path, user_config_path=user_config_path
     )
@@ -536,11 +543,20 @@ def preview_setup_import(
 
 
 def apply_setup_import(
-    source: str, content: str, user_config_path: str, app_config_path: str
+    source: str,
+    content: str,
+    user_config_path: str,
+    app_config_path: str,
+    *,
+    initial_config: dict[str, Any] | None = None,
 ) -> SetupImportPlan:
     """Rebuild the plan against current settings, back up, and save it atomically."""
     with _save_lock:
-        current = load_json_config(user_config_path)
+        current = (
+            load_json_config(user_config_path)
+            if initial_config is None
+            else initial_config
+        )
         catalog = load_app_config_with_overlays(
             app_config_path, user_config_path=user_config_path
         )
@@ -555,6 +571,13 @@ def apply_setup_import(
             ):
                 device["device_name"] = "m4b-" + secrets.token_hex(4)
             plan.config.setdefault("settings", {})["setup_completed"] = True
-        create_backup(user_config_path)
+        if initial_config is None:
+            create_backup(user_config_path)
+        elif not plan.config.get("resource_limits"):
+            from money4band.system.detector import calculate_resource_limits
+
+            calculate_resource_limits(
+                plan.config, m4b_config=load_json_config(app_config_path)
+            )
         write_json(plan.config, user_config_path, encrypt=True)
     return plan

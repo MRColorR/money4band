@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.concurrency import run_in_threadpool
 
 from money4band.api._config_lock import config_write_lock
-from money4band.api._deps import ConfigPaths, get_paths
+from money4band.api._deps import ConfigPaths, get_paths, initial_setup_config
 from money4band.apps.setup_import import (
     IMPORT_FORMATS,
     MAX_IMPORT_CHARS,
@@ -59,6 +59,7 @@ async def preview_import(
             payload.content,
             paths.user_config,
             paths.app_config,
+            initial_config=initial_setup_config(paths),
         )
     except SetupImportError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
@@ -78,6 +79,7 @@ async def save_import(
                 payload.content,
                 paths.user_config,
                 paths.app_config,
+                initial_config=initial_setup_config(paths),
             )
 
     try:

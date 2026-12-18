@@ -14,6 +14,7 @@ from money4band.api._config_lock import config_write_lock
 from money4band.api._deps import (
     ConfigPaths,
     get_paths,
+    initial_setup_config,
     load_app_config,
     load_m4b_config,
     load_user_config,
@@ -36,8 +37,8 @@ async def get_user_config(
     """Return user-config.json with sensitive values masked."""
     from money4band.core.viewer import _mask_dict
 
-    cfg = load_user_config()
-    return _mask_dict(cfg)
+    seed = initial_setup_config(paths)
+    return _mask_dict(load_user_config() if seed is None else seed)
 
 
 class ConfigUpdate(BaseModel):

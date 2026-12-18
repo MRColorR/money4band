@@ -48,7 +48,8 @@ def test_stack_apply_serializes_other_mutations(tmp_path, monkeypatch, operation
         measuring.append(load_json_config(str(user))["apps"]["probe"]["token"])
         return True
 
-    def fake_import(*_args):
+    def fake_import(*_args, initial_config=None):
+        assert initial_config is None
         config = load_json_config(str(user))
         config["apps"]["probe"]["token"] = "new"
         write_json(config, str(user), encrypt=True)

@@ -143,6 +143,20 @@ def load_app_config(paths: ConfigPaths | None = None) -> dict:
     )
 
 
+def initial_setup_config(paths: ConfigPaths) -> dict[str, Any] | None:
+    """Read first-run defaults without creating an installation."""
+    if os.path.exists(paths.user_config):
+        return None
+
+    from money4band.api.server import _api_key
+
+    template = os.path.join(paths.base_dir, "template", "user-config.json")
+    config = load_json_config(template)
+    if _api_key:
+        config.setdefault("m4b_dashboard", {})["api_key"] = _api_key
+    return config
+
+
 def load_user_config() -> dict:
     """Load and return user-config.json (cached by file mtime)."""
     return _cache.load(_paths.user_config)

@@ -79,6 +79,78 @@ def client(tmp_path, monkeypatch):
     return TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
 
 
+@pytest.mark.parametrize("workflow", ["setup", "import"])
+@pytest.mark.parametrize("exposed", [False, True])
+def test_browser_can_create_the_first_user_config(
+    tmp_path, monkeypatch, workflow, exposed
+):
+    import shutil
+    from pathlib import Path
+
+    from fastapi.testclient import TestClient
+
+    import money4band.api.server as api
+    from money4band.core.crypto import is_file_encrypted
+    from money4band.core.loader import load_json_config
+
+    root = Path(__file__).resolve().parents[1]
+    config = tmp_path / "config"
+    config.mkdir()
+    shutil.copyfile(root / "config/m4b-config.json", config / "m4b-config.json")
+    shutil.copytree(root / "config/catalog", config / "catalog")
+    shutil.copytree(root / "template", tmp_path / "template")
+    path = config / "user-config.json"
+    runtime = tmp_path / "runtime"
+    monkeypatch.setenv("M4B_DATA_DIR", str(runtime))
+    monkeypatch.setattr(_deps, "_paths", _deps.ConfigPaths())
+    monkeypatch.setattr(api, "_config_dir", "")
+    monkeypatch.setattr(api, "_api_key", "")
+    monkeypatch.setattr(api, "_bootstrap_session_salt", None)
+    monkeypatch.setattr(api, "_exposed", exposed)
+    api.configure(str(config), base_dir=str(tmp_path))
+    browser = TestClient(app, base_url="http://localhost", client=("127.0.0.1", 1234))
+    bootstrap_key = ""
+    if exposed:
+        bootstrap_key = api.regenerate_api_key(str(config))
+        assert (
+            browser.post("/api/auth/login", json={"token": bootstrap_key}).status_code
+            == 200
+        )
+    view = browser.get("/api/config/user")
+    assert (
+        view.status_code == 200 and view.json()["settings"]["setup_completed"] is False
+    )
+    if bootstrap_key:
+        assert bootstrap_key not in view.text
+    if workflow == "setup":
+        assert browser.get("/api/setup").status_code == 200
+        payload = {
+            "mode": "direct",
+            "device_name": "fresh-browser",
+            "apps": {
+                "repocket": {
+                    "enabled": True,
+                    "credentials": {"apikey": "fixture-app-token"},
+                }
+            },
+        }
+    else:
+        payload = {"source": "cashfactory", "content": "RP_API_KEY='fixture-app-token'"}
+    preview = browser.post(f"/api/{workflow}/preview", json=payload)
+    assert preview.status_code == 200 and "fixture-app-token" not in preview.text
+    assert not path.exists()
+    assert browser.get("/api/backups/portable").status_code == 200
+    saved = browser.post(f"/api/{workflow}/save", json=payload)
+    assert saved.status_code == 200 and "fixture-app-token" not in saved.text
+    assert is_file_encrypted(str(path))
+    cfg = load_json_config(str(path))
+    assert cfg["settings"]["setup_completed"] is True
+    assert cfg["apps"]["repocket"]["apikey"] == "fixture-app-token"
+    assert cfg["resource_limits"]["app_cpu_limit_medium"] > 0
+    assert cfg["m4b_dashboard"].get("api_key", "") == bootstrap_key
+    assert not list(runtime.glob("backups/user-config.*.bak"))
+
+
 class TestDashboardAPI:
     def test_get_status_lists_exact_owned_projects_with_safe_routes(
         self, client, tmp_path

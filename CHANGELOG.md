@@ -55,6 +55,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Validate browser origins and remove dashboard login through URL query keys.
   Use the login form or an API Bearer token.
 - Require an API key on forwarded dashboard requests before setup.
+- Open setup and import from a fresh browser dashboard while keeping portable
+  restore available until the first configuration is saved.
 - Return keyboard focus to the import preview or its result. Improve the contrast
   of input borders.
 - Protect local installation data from Docker build contexts and validate the

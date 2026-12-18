@@ -101,7 +101,9 @@ def test_setup_filters_provider_rules_and_always_hides_unsupported_routes(app_fi
 
 
 @pytest.mark.parametrize("enabled", [False, True])
-def test_browser_can_read_and_repair_a_legacy_invalid_proxy(monkeypatch, enabled):
+def test_browser_can_read_and_repair_a_legacy_invalid_proxy(
+    monkeypatch, tmp_path, enabled
+):
     from types import SimpleNamespace
 
     from fastapi import FastAPI
@@ -117,11 +119,13 @@ def test_browser_can_read_and_repair_a_legacy_invalid_proxy(monkeypatch, enabled
             "urls": ["socks5://127.0.0.1:8123", "invalid-private-proxy"],
         },
     }
+    user_config = tmp_path / "user.json"
+    user_config.write_text("{}", encoding="utf-8")
     app = FastAPI()
     app.include_router(router_setup.router)
     app.dependency_overrides[router_setup.get_paths] = lambda: SimpleNamespace(
         m4b_config="project.json",
-        user_config="user.json",
+        user_config=str(user_config),
     )
     monkeypatch.setattr(router_setup, "load_json_config", lambda *args: stored)
     monkeypatch.setattr(

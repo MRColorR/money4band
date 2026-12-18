@@ -7,7 +7,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from money4band.api._config_lock import config_write_lock
-from money4band.api._deps import ConfigPaths, get_paths
+from money4band.api._deps import ConfigPaths, get_paths, initial_setup_config
 from money4band.apps.setup_plan import SetupEdit, require_setup_credentials, setup_plan
 from money4band.core.backup import create_backup
 from money4band.core.dumper import write_json
@@ -27,7 +27,9 @@ def _setup(
     catalog = load_app_config_with_overlays(
         paths.m4b_config, user_config_path=paths.user_config
     )
-    config, preview = setup_plan(load_json_config(paths.user_config), catalog, edit)
+    seed = initial_setup_config(paths)
+    saved = load_json_config(paths.user_config) if seed is None else seed
+    config, preview = setup_plan(saved, catalog, edit)
     if save:
         require_setup_credentials(edit, preview)
         require_proxy_app(proxy_plan(catalog, config))
@@ -38,7 +40,8 @@ def _setup(
                 config, m4b_config=load_json_config(paths.m4b_config)
             )
         config.setdefault("settings", {})["setup_completed"] = True
-        create_backup(paths.user_config)
+        if seed is None:
+            create_backup(paths.user_config)
         write_json(config, paths.user_config, encrypt=True)
     return preview
 
