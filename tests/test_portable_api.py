@@ -6,7 +6,7 @@ import json
 import os
 from io import BytesIO
 from pathlib import Path
-from unittest.mock import Mock
+from unittest.mock import AsyncMock, Mock
 from zipfile import ZipFile
 
 import pytest
@@ -166,12 +166,22 @@ def test_active_stack_and_private_errors_are_sanitized(client, monkeypatch):
 
 def test_archive_access_requires_direct_loopback_and_existing_auth(paths, monkeypatch):
     monkeypatch.setattr(server, "_exposed", True)
+    monkeypatch.setattr(server, "_scoped_containers", AsyncMock(side_effect=OSError))
     lan = TestClient(server.app, base_url="http://localhost", client=("192.0.2.5", 1))
     local = TestClient(server.app, base_url="http://localhost", client=("::1", 1))
     assert lan.get(_ROUTE).status_code == 401
     assert lan.get(_ROUTE, headers=_AUTH).status_code == 403
     assert local.get(_ROUTE).status_code == 401
     assert local.get(_ROUTE, headers=_AUTH).status_code == 200
+    for browser, headers, allowed in (
+        (lan, _AUTH, False),
+        (local, _AUTH, True),
+        (local, {**_AUTH, "X-Forwarded-For": "127.0.0.1"}, False),
+    ):
+        response = browser.get("/api/status", headers=headers)
+        assert response.status_code == 200
+        assert response.json()["dashboard_access"] == "network"
+        assert response.json()["capabilities"]["portable_backups"] is allowed
     assert (
         local.get(_ROUTE, headers={**_AUTH, "X-Forwarded-For": "127.0.0.1"}).status_code
         == 403

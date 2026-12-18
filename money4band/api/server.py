@@ -34,6 +34,7 @@ from money4band.api._deps import (
     ConfigPaths,
     configure_paths,
     get_paths,
+    is_direct_loopback,
     load_m4b_config,
     load_user_config,
 )
@@ -544,36 +545,34 @@ def _parse_scoped_containers(
 
 
 @app.get("/api/status")
-async def get_status() -> dict[str, Any]:
+async def get_status(request: Request) -> dict[str, Any]:
     """Return status of the configured Money4Band projects."""
-    dashboard_access = "network" if is_exposed() else "local"
+    status: dict[str, Any] = {
+        "dashboard_access": "network" if is_exposed() else "local",
+        "capabilities": {"portable_backups": is_direct_loopback(request)},
+        "containers": [],
+    }
     try:
         result, containers, ownership_unverified = await _scoped_containers(
             _compose_projects(get_paths())
         )
     except (OSError, subprocess.SubprocessError):
         return {
+            **status,
             "docker_available": False,
-            "dashboard_access": dashboard_access,
             "error": "Docker is not reachable",
-            "containers": [],
         }
 
     if result.returncode != 0:
         logger.error("docker ps failed: %s", result.stderr.strip())
         return {
+            **status,
             "docker_available": True,
-            "dashboard_access": dashboard_access,
             "error": "Failed to list containers",
-            "containers": [],
         }
 
-    status: dict[str, Any] = {
-        "docker_available": True,
-        "dashboard_access": dashboard_access,
-        "containers": containers,
-        "capabilities": {"remove_stack": True},
-    }
+    status.update(docker_available=True, containers=containers)
+    status["capabilities"]["remove_stack"] = True
     if ownership_unverified:
         status["ownership_unverified"] = True
         status["warnings"] = [

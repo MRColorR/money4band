@@ -168,6 +168,11 @@
       network: "Dashboard network access is enabled. Remote access requires an API key.",
     };
     message("#dashboard-access", accessMessages[status?.dashboard_access] || "");
+    const portableAccess = status?.capabilities?.portable_backups;
+    get("#portable-controls").hidden = portableAccess !== true;
+    message("#portable-access", portableAccess === true ? "" : portableAccess === false
+      ? "Open the dashboard on the Money4Band host using localhost to manage portable backups."
+      : "Refresh status to check access to portable backups.");
 
     let problem = "";
     if (!status) {
@@ -341,7 +346,7 @@
   }
 
   async function refreshPortable() {
-    if (pendingPortable) return;
+    if (pendingPortable || status?.capabilities?.portable_backups !== true) return;
     setPortableBusy(true);
     message("#portable-list-status", "Loading portable backups…");
     try {
@@ -355,7 +360,7 @@
   }
 
   async function createPortable() {
-    if (pendingPortable) return;
+    if (pendingPortable || status?.capabilities?.portable_backups !== true) return;
     setPortableBusy(true);
     message("#portable-status", "Creating portable backup…");
     try {
@@ -372,7 +377,7 @@
 
   async function restorePortable(event) {
     event.preventDefault();
-    if (pendingPortable) return;
+    if (pendingPortable || status?.capabilities?.portable_backups !== true) return;
     const field = get("#portable-file");
     const file = field.files[0];
     if (!file?.size || !/\.zip$/i.test(file.name)) {
@@ -522,14 +527,15 @@
       else link.removeAttribute("aria-current");
     }
     if (focus) get("#" + next + " h1").focus();
-    if (next === "overview") {
-      refreshStatus();
-      refreshPortable();
-    }
+    if (next === "overview") refreshOverview();
     if (next === "app-directory") loadCatalog();
   }
 
-  get("#refresh").addEventListener("click", refreshStatus);
+  function refreshOverview() {
+    return refreshStatus().then(refreshPortable);
+  }
+
+  get("#refresh").addEventListener("click", refreshOverview);
   get("#check-update").addEventListener("click", checkUpdate);
   get("#install-update").addEventListener("click", () => {
     if (latestVersion) applyRelease("update", latestVersion);

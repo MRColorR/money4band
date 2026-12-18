@@ -80,26 +80,28 @@
           </form>
         </section>
         <section class="panel inset form-grid" aria-labelledby="portable-title">
-          <div>
-            <h2 id="portable-title">Portable backups</h2>
-            <p>Before creating a backup, use <strong>Stop stack</strong> to remove the containers. Your saved settings and volumes are kept.</p>
-            <p>Manage portable backups directly on the Money4Band host.</p>
-            <p><strong>Keep these ZIP files private.</strong> They contain credentials, settings and Docker data.</p>
+          <h2 id="portable-title">Portable backups</h2>
+          <p id="portable-access" role="status">Checking access to portable backups…</p>
+          <div id="portable-controls" class="form-grid" hidden>
+            <div>
+              <p>Before creating a backup, use <strong>Stop stack</strong> to remove the containers. Your saved settings and volumes are kept.</p>
+              <p><strong>Keep these ZIP files private.</strong> They contain credentials, settings and Docker data.</p>
+            </div>
+            <div class="actions">
+              <button type="button" id="create-portable">Create portable backup</button>
+              <button type="button" class="secondary" id="refresh-portable">Refresh archives</button>
+            </div>
+            <p id="portable-list-status" role="status">Loading portable backups…</p>
+            <ul id="portable-archives" hidden></ul>
+            <form id="portable-restore-form" class="form-grid" novalidate>
+              <label>Portable ZIP file
+                <input id="portable-file" type="file" accept=".zip,application/zip" aria-describedby="portable-restore-help">
+              </label>
+              <p id="portable-restore-help">Restore into a fresh Money4Band installation. Restore does not start the stack.</p>
+              <div class="actions"><button type="submit" class="secondary" id="restore-portable">Restore portable backup</button></div>
+            </form>
+            <p id="portable-status" class="notice" role="status" tabindex="-1" hidden></p>
           </div>
-          <div class="actions">
-            <button type="button" id="create-portable">Create portable backup</button>
-            <button type="button" class="secondary" id="refresh-portable">Refresh archives</button>
-          </div>
-          <p id="portable-list-status" role="status">Loading portable backups…</p>
-          <ul id="portable-archives" hidden></ul>
-          <form id="portable-restore-form" class="form-grid" novalidate>
-            <label>Portable ZIP file
-              <input id="portable-file" type="file" accept=".zip,application/zip" aria-describedby="portable-restore-help">
-            </label>
-            <p id="portable-restore-help">Restore into a fresh Money4Band installation. Restore does not start the stack.</p>
-            <div class="actions"><button type="submit" class="secondary" id="restore-portable">Restore portable backup</button></div>
-          </form>
-          <p id="portable-status" class="notice" role="status" tabindex="-1" hidden></p>
         </section>
       </section>
       <section id="app-directory" aria-labelledby="directory-title" hidden>

@@ -20,6 +20,7 @@ const registry = {
   "/api/status": {
     docker_available: true,
     containers: [{ name: "test-container", state: "running" }],
+    capabilities: { portable_backups: true },
   },
   "/api/config/user": { settings: { setup_completed: true } },
   "/api/setup": {
@@ -89,6 +90,31 @@ async function dashboardLoadsOnlyItsScripts(browser) {
     await page.getByText("No portable backups yet.", { exact: true }).waitFor();
     assert.deepEqual(scripts.sort(), ["/scripts/auth.js", "/scripts/dashboard.js", "/scripts/setup.js"].map((item) => origin + item));
     assert.deepEqual(problems, []);
+  } finally {
+    await page.close();
+  }
+}
+
+async function remoteOverviewSkipsPortableBackups(browser) {
+  const page = await servedPage(browser, (url) => {
+    if (url === "/api/status") return {
+      ...registry[url],
+      dashboard_access: "network",
+      capabilities: { portable_backups: false },
+    };
+  });
+  const requests = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/api/backups/portable")) requests.push(request.url());
+  });
+  try {
+    await page.goto(origin);
+    await page.getByText("Open the dashboard on the Money4Band host using localhost to manage portable backups.").waitFor();
+    assert.deepEqual(requests, []);
+    assert.equal(await page.getByRole("button", { name: "Create portable backup" }).count(), 0);
+    await page.getByRole("button", { name: "Refresh status" }).click();
+    await page.getByText("test-container", { exact: true }).waitFor();
+    assert.deepEqual(requests, []);
   } finally {
     await page.close();
   }
@@ -508,7 +534,8 @@ async function run() {
     dashboardDistinguishesDockerAndApiFailures, dashboardGroupsContainersByComposeProject, setupProviderWithGeneratedId, fieldBoundariesMeetNonTextContrast,
     importReviewKeepsKeyboardFocus, staleImportPreviewIsDiscarded,
     updateCanBeRetriedAfterBusyResponse, rollbackRequiresConfirmation,
-    portableBackupUsesSessionAndConfirmsRestore, pinnedReferralKeepsMatchingCredit];
+    portableBackupUsesSessionAndConfirmsRestore, remoteOverviewSkipsPortableBackups,
+    pinnedReferralKeepsMatchingCredit];
   try {
     for (const test of tests) {
       try {

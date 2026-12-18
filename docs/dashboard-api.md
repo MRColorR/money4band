@@ -154,7 +154,9 @@ Review the setup and regenerate files before starting the stack. The archive
 includes credentials, their key, and managed Docker volume data. Keep it private.
 The ordinary config backup endpoints are unchanged.
 
-The portable endpoints accept direct loopback requests. A conflict with
+The portable endpoints and dashboard controls are available directly from
+`localhost`. The dashboard uses `capabilities.portable_backups` from
+`GET /api/status` to decide whether to load the archive list. A conflict with
 running containers, existing saved state, or an already present Docker volume
 returns HTTP 409. Restore uses the ZIP as the request body.
 

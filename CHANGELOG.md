@@ -64,6 +64,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   proxy containers by Compose project and route.
 - Decode Docker health output as UTF-8 so non-ASCII diagnostics work in the
   packaged dashboard.
+- Show portable backup controls only for direct localhost requests.
 - Keep proxy lifecycle and portable backup within the installation directory.
 - Allocate a free host port during fresh Mysterium setup and preserve saved
   port mappings on subsequent runs.
