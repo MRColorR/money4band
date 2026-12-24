@@ -681,12 +681,13 @@ def _container_action(container: str, action: str) -> dict[str, str]:
     if action in {"start", "restart"}:
         from money4band.api._deps import load_app_config
         from money4band.docker.start import check_saved_proxy_stacks
-        from money4band.network.proxy_policy import saved_service_retired
+        from money4band.network.proxy_policy import saved_service_archive_disabled
 
         try:
-            if saved_service_retired(target["service"], load_app_config()):
+            if saved_service_archive_disabled(target["service"], load_app_config()):
                 raise ProxyPolicyError(
-                    f"{target['service']} is retired. Stop or remove its old deployment."
+                    f"{target['service']} is archived. Enable the archive before "
+                    "starting it."
                 )
             check_saved_proxy_stacks(
                 paths.app_config,

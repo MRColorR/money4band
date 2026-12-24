@@ -1582,9 +1582,9 @@ def _cmd_catalog(args: argparse.Namespace) -> None:
     """Manage catalog sources (local & remote) and category flags."""
     from money4band.apps.catalog_cli import handle_catalog_action
 
-    m4b_config_path, _apps, _user = _resolve_paths(args)
+    m4b_config_path, _apps, user_config_path = _resolve_paths(args)
     action = getattr(args, "catalog_action", None)
-    rc = handle_catalog_action(action, args, m4b_config_path)
+    rc = handle_catalog_action(action, args, m4b_config_path, user_config_path)
     if rc:
         raise SystemExit(rc)
 

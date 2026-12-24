@@ -22,6 +22,7 @@ from money4band.api._deps import (
     resolve_source,
 )
 from money4band.api.schemas import AppSummary, CategorySummary, CategoryToggle
+from money4band.apps.catalog_manager import set_category
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/apps", tags=["apps"])
@@ -126,8 +127,6 @@ def toggle_category(
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, Any]:
     """Toggle the active flag on a category."""
-    from money4band.core.catalog_store import set_category_active
-
     with config_write_lock(paths.user_config):
         app_config = load_app_config()
         categories = get_app_categories(app_config)
@@ -135,7 +134,9 @@ def toggle_category(
             raise HTTPException(status_code=404, detail=f"Category '{name}' not found")
 
         new_state = not categories[name].get("active", False)
-        set_category_active(paths.m4b_config, name, new_state)
+        set_category(
+            paths.m4b_config, name, new_state, user_config_path=paths.user_config
+        )
     return {"category": name, "active": new_state}
 
 

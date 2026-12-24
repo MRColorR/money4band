@@ -19,13 +19,14 @@ def handle_catalog_action(
     action: str | None,
     args: argparse.Namespace,
     m4b_config_path: str,
+    user_config_path: str | None = None,
 ) -> int:
     """Dispatch one of the ``catalog`` subcommands. Returns an exit code."""
     just_fix_windows_console()
     if action in (None, "list"):
         return _cmd_list(m4b_config_path)
     if action == "status":
-        return _cmd_status(m4b_config_path)
+        return _cmd_status(m4b_config_path, user_config_path)
     if action == "add":
         return _cmd_add(args, m4b_config_path)
     if action == "remove":
@@ -37,7 +38,7 @@ def handle_catalog_action(
     if action == "refresh":
         return _cmd_refresh(args, m4b_config_path)
     if action == "category":
-        return _cmd_category(args, m4b_config_path)
+        return _cmd_category(args, m4b_config_path, user_config_path)
     print(f"{Fore.RED}Unknown action: {action}{Style.RESET_ALL}")
     return 2
 
@@ -71,8 +72,8 @@ def _cmd_list(m4b_config_path: str) -> int:
     return 0
 
 
-def _cmd_status(m4b_config_path: str) -> int:
-    rows = cm.source_status(m4b_config_path)
+def _cmd_status(m4b_config_path: str, user_config_path: str | None) -> int:
+    rows = cm.source_status(m4b_config_path, user_config_path)
     if not rows:
         print(f"{Fore.YELLOW}No catalog sources configured.{Style.RESET_ALL}")
         return 0
@@ -104,7 +105,7 @@ def _cmd_status(m4b_config_path: str) -> int:
             print(f"    entries:  {row['cached_entries']}")
     print()
 
-    cats = cm.list_categories(m4b_config_path)
+    cats = cm.list_categories(m4b_config_path, user_config_path)
     print(f"{Fore.CYAN}--- Categories ---{Style.RESET_ALL}")
     for cat, meta in cats.items():
         active = meta.get("active")
@@ -211,10 +212,12 @@ def _cmd_refresh(args: argparse.Namespace, m4b_config_path: str) -> int:
 # ---------------------------------------------------------------------------
 
 
-def _cmd_category(args: argparse.Namespace, m4b_config_path: str) -> int:
+def _cmd_category(
+    args: argparse.Namespace, m4b_config_path: str, user_config_path: str | None
+) -> int:
     sub = getattr(args, "category_action", None)
     if sub == "list":
-        cats = cm.list_categories(m4b_config_path)
+        cats = cm.list_categories(m4b_config_path, user_config_path)
         print(f"{Fore.CYAN}--- Categories ---{Style.RESET_ALL}")
         for cat, meta in cats.items():
             col = Fore.GREEN if meta["active"] else Fore.YELLOW
@@ -227,7 +230,7 @@ def _cmd_category(args: argparse.Namespace, m4b_config_path: str) -> int:
             print(f"{Fore.RED}Category name required.{Style.RESET_ALL}")
             return 2
         try:
-            cm.set_category(m4b_config_path, name, sub == "enable")
+            cm.set_category(m4b_config_path, name, sub == "enable", user_config_path)
         except CatalogSourceError as exc:
             print(f"{Fore.RED}Error: {exc}{Style.RESET_ALL}")
             return 1

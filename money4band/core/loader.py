@@ -246,11 +246,11 @@ def get_active_app_categories(app_config: dict[str, Any]) -> list[str]:
 def get_category_entries(
     app_config: dict[str, Any], category: str, *, runnable_only: bool = False
 ) -> list[dict[str, Any]]:
-    """Return category entries, optionally excluding retired integrations."""
+    """Return category entries, allowing retired apps under an active archive."""
     cat = app_config.get(category)
     if isinstance(cat, dict):
         entries: list[dict[str, Any]] = cat.get("entries", [])
-        if runnable_only:
+        if runnable_only and not (category == "deprecated" and cat.get("active")):
             return [
                 entry
                 for entry in entries
@@ -260,21 +260,22 @@ def get_category_entries(
     return []
 
 
-def retired_app_names(app_config: dict[str, Any]) -> set[str]:
+def archived_app_names(app_config: dict[str, Any]) -> set[str]:
     return {
         entry["name"].lower()
         for entry in get_category_entries(app_config, "deprecated")
-        if (entry.get("app_details") or {}).get("status") == "retired"
     }
 
 
-def retired_app_warnings(
+def disabled_archive_warnings(
     app_config: dict[str, Any], user_config: dict[str, Any]
 ) -> list[str]:
+    if is_category_active(app_config, "deprecated"):
+        return []
     selected = user_config.get("apps", {})
     return [
-        f"{name}: retired from managed deployments. Saved settings and data are retained."
-        for name in sorted(retired_app_names(app_config))
+        f"{name}: archived apps are disabled. Saved settings and data are retained."
+        for name in sorted(archived_app_names(app_config))
         if selected.get(name, {}).get("enabled")
     ]
 

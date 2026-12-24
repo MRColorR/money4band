@@ -270,10 +270,14 @@ class TestManageCategories(unittest.TestCase):
             envelope["categories"][first_key] = {"active": True}
             write_envelope(envelope, cfg_path)
             shipped = Path(cfg_path).read_bytes()
+            user_path = Path(folder) / "preferences.json"
+            user_path.write_text(
+                '{"settings": {"setup_completed": true}}', encoding="utf-8"
+            )
 
-            _manage_categories(cfg, cfg_path)
+            _manage_categories(cfg, cfg_path, str(user_path))
             assert Path(cfg_path).read_bytes() == shipped
-            overrides = load_user_overrides(Path(folder) / "user-config.json")
+            overrides = load_user_overrides(user_path)
             assert overrides["categories"][first_key]["active"] is False
 
     @patch("money4band.apps.catalog.input", create=True, return_value="xyz")

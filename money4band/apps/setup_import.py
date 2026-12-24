@@ -16,6 +16,7 @@ from money4band.core.crypto import is_encrypted
 from money4band.core.dumper import write_json
 from money4band.core.loader import (
     get_active_app_categories,
+    get_category_entries,
     load_app_config_with_overlays,
     load_json_config,
 )
@@ -197,9 +198,14 @@ def _valid_port(value: Any) -> bool:
 def _catalog_entries(app_config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     entries = {}
     for category in get_active_app_categories(app_config):
-        if category not in {"supported", "newcomers"}:
+        if category not in {"supported", "newcomers", "deprecated"}:
             continue
-        for app in app_config.get(category, {}).get("entries", []):
+        for app in get_category_entries(app_config, category, runnable_only=True):
+            status = app.get("app_details", {}).get("status")
+            if status == "standalone" or (
+                status == "deprecated" and category != "deprecated"
+            ):
+                continue
             entries[app["name"].lower()] = app
     return entries
 
@@ -215,11 +221,7 @@ def _apply_app(
     if not fields and not selected:
         return
     entry = entries.get(name)
-    if not entry or entry.get("app_details", {}).get("status") in {
-        "deprecated",
-        "retired",
-        "standalone",
-    }:
+    if not entry:
         plan.skipped.append(f"{name} is unavailable in the Money4Band catalog.")
         return
     template = entry.get("user_config_template", {})

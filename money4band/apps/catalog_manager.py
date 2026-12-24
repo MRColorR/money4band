@@ -1,9 +1,8 @@
 """Catalog-source management - the single API behind the CLI/TUI/REST surfaces.
 
-Mutations of the ``catalog_sources[]`` list or ``categories.<name>.active``
-flag are persisted to ``user-config.json -> catalog_overrides``, leaving
-``m4b-config.json`` untouched. That separation means updates can safely
-overwrite the shipped envelope without clobbering user toggles.
+Catalog preferences are persisted in ``user-config.json -> catalog_overrides``
+once user settings exist. Before setup creates that file, category choices
+are stored in the local ``m4b-config.json`` envelope.
 
 Design contract
 ---------------
@@ -30,8 +29,7 @@ Shipped defaults live in ``m4b-config.json`` under the ``catalog`` key::
 
 User overrides live in ``user-config.json`` under ``catalog_overrides``
 (see :mod:`money4band.core.catalog_overrides` for the schema). Every
-reader below serves the *merged* view; every writer mutates only the
-user config.
+reader below serves the merged view.
 
 All functions in this module:
 
@@ -69,6 +67,7 @@ from money4band.core.catalog_overrides import (
 from money4band.core.catalog_store import (
     CATEGORIES,
     is_folded,
+    set_category_active,
 )
 
 SOURCE_TYPES = ("local", "remote")
@@ -486,12 +485,16 @@ def set_category(
     active: bool,
     user_config_path: str | Path | None = None,
 ) -> None:
-    """Flip ``categories.<category>.active`` in user-config overrides."""
+    """Save a category preference without creating an incomplete user config."""
     if category not in CATEGORIES:
         raise CatalogSourceError(
             f"unknown category {category!r} (expected one of {CATEGORIES})"
         )
-    user_path, overrides = _load_overrides(m4b_config_path, user_config_path)
+    user_path = _resolve_user_config_path(m4b_config_path, user_config_path)
+    if not user_path.exists():
+        set_category_active(m4b_config_path, category, active)
+        return
+    _, overrides = _load_overrides(m4b_config_path, user_path)
     cats = overrides["categories"]
     cats[category] = {"active": bool(active)}
     save_user_overrides(user_path, _trim_overrides(overrides))

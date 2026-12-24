@@ -123,7 +123,11 @@ def _display_catalog(app_config: dict[str, Any]) -> None:
         print()
 
 
-def _manage_categories(app_config: dict[str, Any], app_config_path: str | None) -> None:
+def _manage_categories(
+    app_config: dict[str, Any],
+    app_config_path: str | None,
+    user_config_path: str | None = None,
+) -> None:
     """Interactive submenu to toggle category active/inactive status."""
     all_cats = get_all_app_categories(app_config)
     if not all_cats:
@@ -172,7 +176,7 @@ def _manage_categories(app_config: dict[str, Any], app_config_path: str | None) 
     if app_config_path:
         from money4band.apps.catalog_manager import set_category
 
-        set_category(app_config_path, cat_key, new_status)
+        set_category(app_config_path, cat_key, new_status, user_config_path)
         logger.info(
             "Saved category status change: %s -> active=%s", cat_key, new_status
         )
@@ -185,6 +189,7 @@ def fn_app_catalog(
     app_config: dict[str, Any],
     app_config_path: str | None = None,
     m4b_config_path: str | None = None,
+    user_config_path: str | None = None,
 ) -> bool:
     """Display the app catalog and handle sub-actions.
 
@@ -224,7 +229,7 @@ def fn_app_catalog(
                 input("\nPress Enter to return to the catalog...")
             return True
         if choice == "m":
-            _manage_categories(app_config, app_config_path)
+            _manage_categories(app_config, app_config_path, user_config_path)
             return True
         if choice == "c" and m4b_config_path is not None:
             _manage_sources(m4b_config_path)
@@ -382,6 +387,10 @@ def main(app_config_path: str, m4b_config_path: str, user_config_path: str) -> N
     user_config_path -- the path to the user configuration file
     """
     while True:
-        app_config = load_app_config_with_overlays(app_config_path)
-        if not fn_app_catalog(app_config, app_config_path, m4b_config_path):
+        app_config = load_app_config_with_overlays(
+            app_config_path, user_config_path=user_config_path
+        )
+        if not fn_app_catalog(
+            app_config, app_config_path, m4b_config_path, user_config_path
+        ):
             break

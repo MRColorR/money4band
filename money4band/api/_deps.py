@@ -228,10 +228,12 @@ def is_managed_by_m4b(category: str, source: str) -> bool:
 def get_picked_referrals() -> dict[str, str]:
     """Return the ``settings.picked_referrals`` map from user-config.
 
-    Returns an empty dict when the section is absent so callers can treat
-    "no sticky pick" uniformly.
+    Returns an empty dict before setup or when no selections are saved.
     """
-    user = load_user_config()
+    try:
+        user = load_user_config()
+    except FileNotFoundError:
+        return {}
     settings = user.get("settings") if isinstance(user, dict) else None
     if not isinstance(settings, dict):
         return {}

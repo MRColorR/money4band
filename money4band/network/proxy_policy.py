@@ -11,9 +11,10 @@ import yaml
 
 from money4band.core.catalog_store import CATEGORIES, read_entries_dir
 from money4band.core.loader import (
+    archived_app_names,
     get_active_app_categories,
     get_category_entries,
-    retired_app_names,
+    is_category_active,
 )
 from money4band.core.paths import install_dir
 
@@ -39,8 +40,6 @@ def assess_proxy_app(app: dict[str, Any], exit_type: str = "mixed") -> ProxyDeci
     notes = policy.get("proxy_notes")
     if not isinstance(notes, str) or not notes.strip():
         notes = None
-    if details.get("status") == "retired":
-        return ProxyDecision("blocked", notes or "this app was retired", source)
     if policy.get("proxy_supported") is False:
         return ProxyDecision(
             "blocked", notes or "Money4Band keeps this tunnel route disabled", source
@@ -113,9 +112,8 @@ def proxy_plan(
     return {
         app["name"].lower(): proxy_deployment_decision(app, exit_type, app_filter)
         for category in get_active_app_categories(catalog)
-        for app in get_category_entries(catalog, category)
+        for app in get_category_entries(catalog, category, runnable_only=True)
         if selected.get(app["name"].lower(), {}).get("enabled")
-        and (app.get("app_details") or {}).get("status") != "retired"
     }
 
 
@@ -141,19 +139,20 @@ def _shipped_catalog_root() -> Path:
     return (Path(bundle_dir) if bundle_dir else install_dir()) / "config" / "catalog"
 
 
-def _saved_retired_app_names(catalog: dict[str, Any]) -> set[str]:
+def _disabled_archived_apps(catalog: dict[str, Any]) -> set[str]:
+    if is_category_active(catalog, "deprecated"):
+        return set()
     archived = read_entries_dir(_shipped_catalog_root(), "deprecated")
-    return retired_app_names(catalog) | {
+    return archived_app_names(catalog) | {
         entry["name"].lower()
         for entry in archived
         if isinstance(entry.get("name"), str)
-        and (entry.get("app_details") or {}).get("status") == "retired"
     }
 
 
-def saved_service_retired(service: str, catalog: dict[str, Any]) -> bool:
-    """Check a container service even when its old Compose file is gone."""
-    return service in _saved_retired_app_names(catalog)
+def saved_service_archive_disabled(service: str, catalog: dict[str, Any]) -> bool:
+    """Check archive opt-in even when the service's Compose file is gone."""
+    return service in _disabled_archived_apps(catalog)
 
 
 def check_proxy_compose(
@@ -161,11 +160,12 @@ def check_proxy_compose(
 ) -> None:
     with Path(path).open(encoding="utf-8") as file:
         services = (yaml.safe_load(file) or {}).get("services", {})
-    retired = set(services) & _saved_retired_app_names(catalog)
-    if retired:
-        names = ", ".join(sorted(retired))
+    archived = set(services) & _disabled_archived_apps(catalog)
+    if archived:
+        names = ", ".join(sorted(archived))
         raise ProxyPolicyError(
-            f"Regenerate the stack before starting. Retired apps: {names}."
+            f"Archived apps are disabled for this stack: {names}. "
+            "Enable the archive or regenerate the stack before starting."
         )
     proxy_settings = config.get("proxies", {})
     proxy_selected = proxy_settings.get("enabled")
@@ -184,12 +184,22 @@ def check_proxy_compose(
         for app in get_category_entries(catalog, category)
     }
     shipped_root = _shipped_catalog_root()
+    shipped_categories = {
+        category: read_entries_dir(shipped_root, category) for category in CATEGORIES
+    }
     shipped_entries = {
         app["name"].lower(): app
-        for category in CATEGORIES
-        for app in read_entries_dir(shipped_root, category)
+        for entries in shipped_categories.values()
+        for app in entries
         if isinstance(app.get("name"), str)
     }
+    opted_in_archived_apps = set()
+    if is_category_active(catalog, "deprecated"):
+        opted_in_archived_apps = archived_app_names(catalog) | {
+            entry["name"].lower()
+            for entry in shipped_categories["deprecated"]
+            if isinstance(entry.get("name"), str)
+        }
     violations = {}
     for name, service in services.items():
         if name in {"proxy", "watchtower"}:
@@ -202,6 +212,13 @@ def check_proxy_compose(
             # that the shipped integration has explicitly disabled.
             if entry is None or shipped_policy.get("proxy_supported") is False:
                 entry = shipped
+        if (
+            entry
+            and (entry.get("app_details") or {}).get("status") == "retired"
+            and name not in opted_in_archived_apps
+        ):
+            violations[name] = "this app was retired"
+            continue
         decision = (
             proxy_deployment_decision(entry, route, app_filter) if entry else None
         )

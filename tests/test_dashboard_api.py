@@ -122,8 +122,25 @@ def test_browser_can_create_the_first_user_config(
     )
     if bootstrap_key:
         assert bootstrap_key not in view.text
+    app_list = browser.get("/api/apps")
+    assert app_list.status_code == 200
+    assert any(app["name"] == "REPOCKET" for app in app_list.json())
+    repocket = browser.get("/api/apps/repocket")
+    assert repocket.status_code == 200
+    assert repocket.json()["picked_referral_url"] == "https://link.repocket.co/hr8i"
+    assert not path.exists()
     if workflow == "setup":
-        assert browser.get("/api/setup").status_code == 200
+        setup = browser.get("/api/setup")
+        assert setup.status_code == 200
+        archived_names = {"repocket", "iproyalpawns", "bearshare", "packetshare"}
+        assert archived_names.isdisjoint(app["name"] for app in setup.json()["apps"])
+        toggle = browser.put(
+            "/api/catalog/categories/deprecated", json={"active": True}
+        )
+        assert toggle.status_code == 200 and toggle.json()["active"]
+        setup = browser.get("/api/setup")
+        assert setup.status_code == 200
+        assert archived_names <= {app["name"] for app in setup.json()["apps"]}
         payload = {
             "mode": "direct",
             "device_name": "fresh-browser",
@@ -152,6 +169,17 @@ def test_browser_can_create_the_first_user_config(
     assert cfg["resource_limits"]["app_cpu_limit_medium"] > 0
     assert cfg["m4b_dashboard"].get("api_key", "") == bootstrap_key
     assert not list(runtime.glob("backups/user-config.*.bak"))
+    if workflow == "setup":
+        enabled = browser.put(
+            "/api/catalog/categories/deprecated", json={"active": True}
+        )
+        assert enabled.status_code == 200
+        disabled = browser.post("/api/apps/categories/deprecated/toggle")
+        assert disabled.status_code == 200 and not disabled.json()["active"]
+        assert not browser.get("/api/catalog/categories").json()["deprecated"]["active"]
+        assert archived_names.isdisjoint(
+            app["name"] for app in browser.get("/api/setup").json()["apps"]
+        )
 
 
 class TestDashboardAPI:

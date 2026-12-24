@@ -76,6 +76,20 @@ def test_internetincome_preserves_existing_choices_and_flags_manual_steps(catalo
     assert "honeygain" not in saved["apps"]
 
 
+def test_cashfactory_import_honors_archive_opt_in(catalog):
+    enabled_catalog = {
+        **catalog,
+        "deprecated": {**catalog["deprecated"], "active": True},
+    }
+    plan = plan_setup_import(
+        "cashfactory", "RP_API_KEY='local-test-key'", {}, enabled_catalog
+    )
+    assert plan.config["apps"]["repocket"] == {
+        "enabled": True,
+        "apikey": "local-test-key",
+    }
+
+
 def test_another_account_does_not_fill_a_missing_saved_password(catalog):
     saved = {"apps": {"honeygain": {"enabled": False, "email": "old@example.invalid"}}}
     source = "HONEYGAIN_EMAIL=new@example.invalid\nHONEYGAIN_PASSWORD='password'"

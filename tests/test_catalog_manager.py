@@ -172,6 +172,7 @@ def test_set_category(tmp_path: Path) -> None:
     assert cm.list_categories(cfg)["newcomers"]["active"] is True
     cm.set_category(cfg, "newcomers", False)
     assert cm.list_categories(cfg)["newcomers"]["active"] is False
+    assert not (cfg.parent / "user-config.json").exists()
 
 
 def test_set_category_rejects_unknown(tmp_path: Path) -> None:

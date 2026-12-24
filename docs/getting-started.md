@@ -156,7 +156,7 @@ Stop the stack and dashboard and back up the installation before upgrading v5.
 
 The binary updater requires a matching checksum and keeps the previous
 executable beside the new one with a `.bak` suffix. Restart Money4Band after
-an update and follow the [catalog refresh steps](app-management.md#removed-apps)
+an update and follow the [catalog refresh steps](app-management.md#archived-apps)
 before restarting the stack.
 
 If you are coming from v4, back up the v4 directory and install v5 in its own

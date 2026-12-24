@@ -269,7 +269,9 @@ def _choose_connection(
                 if any(
                     assess_proxy_app(app, exit_type).status == "verified"
                     for category in loader.get_active_app_categories(catalog)
-                    for app in loader.get_category_entries(catalog, category)
+                    for app in loader.get_category_entries(
+                        catalog, category, runnable_only=True
+                    )
                 ):
                     return proxies, exit_type, "verified"
                 print(

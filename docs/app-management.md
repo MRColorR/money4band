@@ -9,12 +9,9 @@
 See the [app directory](APPS.md) for the complete list and each app’s status.
 Supported and candidate categories are enabled by default; archived apps are disabled.
 
-Pawns.app ended consumer bandwidth sharing. The legacy Docker entry appears in
-the archive and is excluded when generating a new deployment. Upgrading
-retains saved settings and volumes and leaves running containers alone.
-A later managed deployment reconciles services with the regenerated files.
-The standalone Pawns rewards app is listed alongside EarnApp in the app
-directory.
+Pawns.app ended consumer bandwidth sharing. Its legacy Docker entry is in the
+archive, with saved settings and volumes retained. The standalone Pawns rewards
+app is listed alongside EarnApp in the app directory.
 Enable optional catalog sources through **App Catalog & Links**, then choose
 your apps in **Setup Apps**. Category and source settings are also available
 through the CLI and API. Existing preferences are preserved during upgrades.
@@ -63,19 +60,19 @@ m4b apps honeygain               # detailed info card for one app
 ```
 
 Interactively, the **App Catalog** screen also exposes a `m` shortcut to
-**manage category status** for candidates and archived apps. Retired entries
-stay out of **Setup Apps** even when the archive is enabled.
+**manage category status** for candidates and archived apps. Enable the
+`deprecated` category to make its integrations available in **Setup Apps**.
+Managed deployments use your saved app selections while the category is enabled.
 
-### Removed apps
+### Archived apps
 
 Archived integrations are disabled by default. See the [app directory](APPS.md)
 for their status and **App details** for the reason.
 
 Repocket ended individual bandwidth sharing and closed signups. Money4Band
-retains your saved Repocket settings and excludes the retired integration from
-Setup Apps and regenerated stacks. If Repocket is still running, stop its
-container in each affected instance. You can request a withdrawal from your
-Repocket account if your remaining balance meets the minimum.
+keeps your saved Repocket settings and its referral link in the archive.
+You can request a withdrawal from your Repocket account if your remaining
+balance meets the minimum.
 [Repocket announcement](https://repocket.com/)
 
 After upgrading an existing deployment, stop the previous stack, choose

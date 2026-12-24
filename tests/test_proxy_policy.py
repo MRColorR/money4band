@@ -259,12 +259,15 @@ def test_explicit_proxy_override_preserves_tunnel_guard_in_compose_and_start(
         check_proxy_compose(path, catalog, user)
 
 
-def test_retired_app_is_excluded_but_saved_direct_config_is_preserved(tmp_path, capsys):
+@pytest.mark.parametrize("archive_active", [False, True])
+def test_archived_app_follows_category_and_preserves_settings(
+    tmp_path, capsys, archive_active
+):
     m4b, catalog, user = _make_configs(tmp_path)
     archived = _entry("ARCHIVED", {"proxy_supported": False})
     archived["app_details"]["status"] = "retired"
     catalog["supported"]["entries"] = [_entry("WORKING", {})]
-    catalog["deprecated"] = {"active": True, "entries": [archived]}
+    catalog["deprecated"] = {"active": archive_active, "entries": [archived]}
     user["apps"] = {
         "archived": {"enabled": True, "token": "synthetic"},
         "working": {"enabled": True},
@@ -276,8 +279,12 @@ def test_retired_app_is_excluded_but_saved_direct_config_is_preserved(tmp_path, 
     ):
         assemble_docker_compose(m4b, catalog, user, str(path))
 
-    assert "archived" not in yaml.safe_load(path.read_text())["services"]
-    assert "archived" in capsys.readouterr().out
+    assert (
+        "archived" in yaml.safe_load(path.read_text())["services"]
+    ) is archive_active
+    assert (
+        "archived apps are disabled" in capsys.readouterr().out
+    ) is not archive_active
     assert user == before
 
 
@@ -304,8 +311,9 @@ def test_archived_provider_cannot_start_from_old_compose(tmp_path, proxy):
 
 @pytest.mark.parametrize("replacement", [False, True])
 @pytest.mark.parametrize("service", ["iproyalpawns", "repocket"])
-def test_saved_retired_provider_cannot_restart_without_builtin_source(
-    tmp_path, replacement, service
+@pytest.mark.parametrize("archive_active", [False, True])
+def test_saved_archived_provider_follows_category_without_builtin_source(
+    tmp_path, replacement, service, archive_active
 ):
     from money4band.network.proxy_policy import check_proxy_compose
 
@@ -315,10 +323,17 @@ def test_saved_retired_provider_cannot_restart_without_builtin_source(
         "newcomers": {
             "active": True,
             "entries": [_entry(service.upper(), {})] if replacement else [],
-        }
+        },
+        "deprecated": {"active": archive_active, "entries": []},
     }
-    with pytest.raises(ProxyPolicyError, match=f"Retired apps: {service}"):
-        check_proxy_compose(path, catalog, {"proxies": {"enabled": False}})
+    config = {"proxies": {"enabled": False}}
+    if archive_active:
+        check_proxy_compose(path, catalog, config)
+    else:
+        with pytest.raises(
+            ProxyPolicyError, match=f"Archived apps are disabled.*{service}"
+        ):
+            check_proxy_compose(path, catalog, config)
 
 
 @pytest.mark.parametrize("active", [False, True])
@@ -341,6 +356,30 @@ def test_saved_builtin_hard_proxy_block_survives_catalog_changes(tmp_path, activ
             catalog,
             {"proxies": {"enabled": True, "app_filter": "include_restricted"}},
         )
+
+
+@pytest.mark.parametrize("category", ["supported", "deprecated"])
+def test_saved_proxy_stack_only_allows_retired_app_after_archive_opt_in(
+    tmp_path, category
+):
+    from money4band.network.proxy_policy import check_proxy_compose
+
+    entry = _entry("LEGACY", {"proxy": True, "residential": True})
+    entry["app_details"]["status"] = "retired"
+    catalog = {
+        "deprecated": {"active": True, "entries": []},
+        category: {"active": True, "entries": [entry]},
+    }
+    path = tmp_path / "docker-compose.yaml"
+    path.write_text(
+        "services:\n  proxy: {}\n  legacy:\n    network_mode: service:proxy\n"
+    )
+    config = {"proxies": {"enabled": True, "exit_ip_type": "residential"}}
+    if category == "deprecated":
+        check_proxy_compose(path, catalog, config)
+    else:
+        with pytest.raises(ProxyPolicyError, match="legacy: this app was retired"):
+            check_proxy_compose(path, catalog, config)
 
 
 def test_saved_hidden_builtin_keeps_explicit_provider_override(tmp_path):

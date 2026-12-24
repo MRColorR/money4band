@@ -29,11 +29,11 @@ import yaml
 
 from money4band.core.dumper import write_json
 from money4band.core.loader import (
+    disabled_archive_warnings,
     get_active_app_categories,
     get_category_entries,
     load_json_config,
     resolve_catalog_config,
-    retired_app_warnings,
 )
 from money4band.docker.checker import check_img_arch_support, get_compatible_tag
 from money4band.docker.helper import show_spinner
@@ -157,7 +157,7 @@ def assemble_docker_compose(
             "default_docker_platform", "linux/amd64"
         )
         proxy_enabled = user_config["proxies"].get("enabled", False)
-        for warning in retired_app_warnings(app_config, user_config):
+        for warning in disabled_archive_warnings(app_config, user_config):
             print(warning)
         plan = proxy_plan(app_config, user_config)
         require_proxy_app(plan)

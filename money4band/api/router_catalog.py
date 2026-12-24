@@ -75,7 +75,7 @@ async def catalog_status(
     """Return per-source cache status and category flags."""
     return {
         "sources": cm.source_status(paths.m4b_config),
-        "categories": cm.list_categories(paths.m4b_config),
+        "categories": cm.list_categories(paths.m4b_config, paths.user_config),
     }
 
 
@@ -158,7 +158,7 @@ def refresh_one(
 async def list_categories(
     paths: ConfigPaths = Depends(get_paths),
 ) -> dict[str, dict[str, Any]]:
-    return cm.list_categories(paths.m4b_config)
+    return cm.list_categories(paths.m4b_config, paths.user_config)
 
 
 @router.put("/categories/{name}")
@@ -169,7 +169,12 @@ def set_category(
 ) -> dict[str, Any]:
     with config_write_lock(paths.user_config):
         try:
-            cm.set_category(paths.m4b_config, name, payload.active)
+            cm.set_category(
+                paths.m4b_config,
+                name,
+                payload.active,
+                user_config_path=paths.user_config,
+            )
         except CatalogSourceError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
         _invalidate_config_cache()
