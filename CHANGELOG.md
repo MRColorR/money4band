@@ -3,18 +3,22 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## Unreleased
+## [5.2.1]
 
 ### Fixed
 
 - Report when GitHub is unavailable or rate-limits an update check. Retry failed
   checks without treating them as proof that Money4Band is up to date.
+- Keep the dashboard's app-list and app-detail APIs available before the first
+  setup save.
 
-### Removed
+### Changed
 
-- Retire Repocket after it ended individual bandwidth sharing and closed signups.
-  Keep its referral and provider details in the archive and preserve saved
-  settings. Setup and regenerated stacks omit the retired integration.
+- Move Repocket to the archive after it ended individual bandwidth sharing and
+  closed signups. Keep its referral, provider details, and saved settings.
+- Enabling the archived category makes its integrations available in Setup Apps,
+  including Repocket and legacy Pawns Traffic Sharing. The archive is disabled
+  by default.
 
 ## [5.2.0]
 
