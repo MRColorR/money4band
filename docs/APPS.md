@@ -49,7 +49,7 @@ balance, and payout status.
 | [x] | [**PacketShare**](https://hub.docker.com/r/packetshare/packetshare) | [x] | - | - | - | - | - | - |
 | [x] | [**Pawns.app (legacy Traffic Sharing)**](https://pawns.app) | [x] | [x] | [x] | Unlimited | 1 | - | - |
 | [x] | [**Peer2Profit**](https://t.me/peer2profit_app_bot?start=165849012262da8d0aa13c8) | [x] | - | - | - | - | - | - |
-| [x] | [**Repocket**](https://repocket.com) | [x] | [x] | [x] | - | - | - | - |
+| [x] | [**Repocket**](https://link.repocket.co/hr8i) | [x] | [ok] | [ok] | - | - | See account dashboard for available methods | - |
 | [x] | [**SpeedShare**](https://speedshare.app/?ref=mindlessnerd) | [x] | - | - | - | - | - | - |
 | [x] | [**Spide Network**](https://spide.network/register.html?206a39) | [x] | [ok] | [x] | Unlimited | 1 | PayPal, BTC | - |
 | [x] | [**Teneo Protocol**](https://dashboard.teneo.pro/?code=qPgLn) (code: `qPgLn`) | [x] | [ok] | - | - | - | - | - |

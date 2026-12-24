@@ -119,7 +119,7 @@ Start with a **built-in app** and select its name to visit the provider. Some li
 | [**PacketShare**](https://hub.docker.com/r/packetshare/packetshare) | Archived |
 | [**Pawns.app (legacy Traffic Sharing)**](https://pawns.app) | Archived |
 | [**Peer2Profit**](https://t.me/peer2profit_app_bot?start=165849012262da8d0aa13c8) | Archived |
-| [**Repocket**](https://repocket.com) | Archived |
+| [**Repocket**](https://link.repocket.co/hr8i) | Archived |
 | [**SpeedShare**](https://speedshare.app/?ref=mindlessnerd) | Archived |
 | [**Spide Network**](https://spide.network/register.html?206a39) | Archived |
 | [**Teneo Protocol**](https://dashboard.teneo.pro/?code=qPgLn) (code: `qPgLn`) | Archived |

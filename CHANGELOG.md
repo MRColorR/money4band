@@ -13,8 +13,8 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 ### Removed
 
 - Retire Repocket after it ended individual bandwidth sharing and closed signups.
-  Remove its signup link and exclude it from setup and regenerated stacks.
-  Existing Repocket settings are preserved.
+  Keep its referral and provider details in the archive and preserve saved
+  settings. Setup and regenerated stacks omit the retired integration.
 
 ## [5.2.0]
 
