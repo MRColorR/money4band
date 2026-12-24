@@ -41,7 +41,7 @@ httpcore==1.0.9
     # via httpx
 httptools==0.9.0
     # via uvicorn
-httpx==0.28.1
+httpx==0.29.0
     # via money4band
 idna==3.20
     # via
