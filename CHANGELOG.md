@@ -10,6 +10,12 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Report when GitHub is unavailable or rate-limits an update check. Retry failed
   checks without treating them as proof that Money4Band is up to date.
 
+### Removed
+
+- Retire Repocket after it ended individual bandwidth sharing and closed signups.
+  Remove its signup link and exclude it from setup and regenerated stacks.
+  Existing Repocket settings are preserved.
+
 ## [5.2.0]
 
 ### Added

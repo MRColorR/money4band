@@ -32,7 +32,9 @@ def test_cashfactory_maps_configured_apps_without_showing_values(catalog):
     assert plan.config["device_info"]["device_name"] == "example-node"
     assert plan.config["apps"]["honeygain"]["password"] == "literal $pass # sample"
     assert plan.config["apps"]["honeygain"]["enabled"]
-    assert plan.config["apps"]["repocket"]["apikey"] == "local-test-key"
+    assert not plan.config["apps"]["repocket"]["enabled"]
+    assert plan.config["apps"]["repocket"]["apikey"] != "local-test-key"
+    assert any("repocket is unavailable" in note for note in plan.preview()["skipped"])
     assert plan.config["apps"]["proxyrack"]["uuid"] == "F" * 64
     assert not plan.config["apps"]["proxyrack"]["enabled"]
     assert not plan.config["apps"]["iproyalpawns"]["enabled"]
@@ -196,7 +198,10 @@ def test_import_api_previews_then_backs_up_and_saves_encrypted(import_client, tm
 
     client, path = import_client
     original = path.read_bytes()
-    payload = {"source": "cashfactory", "content": "RP_API_KEY='local-test-secret'"}
+    payload = {
+        "source": "cashfactory",
+        "content": "TRAFFMONETIZER_TOKEN='local-test-secret'",
+    }
 
     formats = client.get("/api/import/formats")
     preview = client.post("/api/import/preview", json=payload)
@@ -214,7 +219,8 @@ def test_import_api_previews_then_backs_up_and_saves_encrypted(import_client, tm
     assert saved.status_code == 200 and "local-test-secret" not in saved.text
     assert is_file_encrypted(str(path))
     assert (
-        load_json_config(str(path))["apps"]["repocket"]["apikey"] == "local-test-secret"
+        load_json_config(str(path))["apps"]["traffmonetizer"]["token"]
+        == "local-test-secret"
     )
     backups = list((tmp_path / "isolated-runtime").glob("backups/user-config.*.bak"))
     assert len(backups) == 1 and backups[0].read_bytes() == original

@@ -150,7 +150,7 @@ semantics - bring up only the apps you want with `--profile <name>`.
 | Profile | Used by | Notes |
 |---------|---------|-------|
 | `residential` | Apps that need a residential IP (Honeygain, Bitping, ...) | Tagged via bundle `profile: "residential"` |
-| `datacenter` | Apps tolerating datacenter IPs (Repocket, Mystnode, ...) | Tagged via bundle `profile: "datacenter"` |
+| `datacenter` | Apps tolerating datacenter IPs (Mystnode, ...) | Tagged via bundle `profile: "datacenter"` |
 | `universal` | Apps accepting any IP (TraffMonetizer, ...) | Tagged via bundle `profile: "universal"` |
 | `service` | Sidecars and helper services | Apps that ship as helper containers; addons inherit their parent's profile |
 | `monitoring` | Watchtower | Auto-update service for app images |

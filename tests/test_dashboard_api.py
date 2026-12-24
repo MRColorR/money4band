@@ -128,14 +128,17 @@ def test_browser_can_create_the_first_user_config(
             "mode": "direct",
             "device_name": "fresh-browser",
             "apps": {
-                "repocket": {
+                "traffmonetizer": {
                     "enabled": True,
-                    "credentials": {"apikey": "fixture-app-token"},
+                    "credentials": {"token": "fixture-app-token"},
                 }
             },
         }
     else:
-        payload = {"source": "cashfactory", "content": "RP_API_KEY='fixture-app-token'"}
+        payload = {
+            "source": "cashfactory",
+            "content": "TRAFFMONETIZER_TOKEN='fixture-app-token'",
+        }
     preview = browser.post(f"/api/{workflow}/preview", json=payload)
     assert preview.status_code == 200 and "fixture-app-token" not in preview.text
     assert not path.exists()
@@ -145,7 +148,7 @@ def test_browser_can_create_the_first_user_config(
     assert is_file_encrypted(str(path))
     cfg = load_json_config(str(path))
     assert cfg["settings"]["setup_completed"] is True
-    assert cfg["apps"]["repocket"]["apikey"] == "fixture-app-token"
+    assert cfg["apps"]["traffmonetizer"]["token"] == "fixture-app-token"
     assert cfg["resource_limits"]["app_cpu_limit_medium"] > 0
     assert cfg["m4b_dashboard"].get("api_key", "") == bootstrap_key
     assert not list(runtime.glob("backups/user-config.*.bak"))

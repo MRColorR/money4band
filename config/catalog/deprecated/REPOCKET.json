@@ -40,31 +40,31 @@
         "publisher": "Repocket",
         "official_url": "https://repocket.com",
         "tos_url": "https://repocket.com/terms-and-conditions",
-        "status": "active",
+        "status": "retired",
         "device_limits": {
             "max_devices_per_account": "undocumented",
             "max_devices_per_ip": "undocumented",
             "max_ips_per_account": "undocumented"
         },
         "ip_policy": {
-            "residential": true,
-            "datacenter": true,
-            "vps": true,
-            "vpn": "undocumented",
-            "proxy": "undocumented",
-            "proxy_source": "https://repocket.com/terms-and-conditions",
-            "proxy_notes": "Repocket restricts proxies used for abuse, evasion or manipulation. General permission to share through another proxy is unverified.",
-            "proxy_reviewed": "2026-12-05",
-            "mobile": true,
-            "adjacent_ips_accepted": true,
+            "residential": false,
+            "datacenter": false,
+            "vps": false,
+            "vpn": false,
+            "proxy": false,
+            "proxy_supported": false,
+            "proxy_source": "https://repocket.com/",
+            "proxy_notes": "Repocket ended individual bandwidth sharing.",
+            "proxy_reviewed": "2026-12-24",
+            "mobile": false,
+            "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
             "ipv6": "undocumented",
-            "geo_restrictions": "none known",
-            "quality_notes": "Authorized server and container environments can participate where eligible. The upstream proxy policy and current rate depend on the terms and account."
+            "geo_restrictions": "undocumented"
         },
         "docker": {
             "image_official": true,
-            "image_maintained": true,
+            "image_maintained": "undocumented",
             "last_update": "2026-09",
             "platforms": [
                 "linux/amd64",
@@ -72,33 +72,22 @@
             ]
         },
         "earnings": {
-            "model": "Primarily per qualifying GB; rate varies",
-            "min_payout": "Depends on the payout method",
-            "payout_methods": [
-                "See account dashboard for available methods"
-            ],
+            "model": "Individual bandwidth sharing ended",
+            "payout_methods": [],
             "avg_monthly_residential_usd": "unknown",
             "avg_monthly_datacenter_usd": "unknown"
         },
-        "confidence": "medium",
+        "confidence": "high",
         "sources": [
-            "https://essay.utwente.nl/fileshare/file/108490/thesis-1.pdf",
-            "https://blog.vpslog.org/blog/profit/",
-            "https://hub.docker.com/r/repocket/repocket",
-            "https://repocket.com/internet-sharing-policy",
-            "https://repocket.com/payment-and-rewards-policy"
+            "https://repocket.com/",
+            "https://hub.docker.com/r/repocket/repocket"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-24"
     },
-    "referrals": [
-        {
-            "url": "https://link.repocket.co/hr8i",
-            "contributor": "MRColorR"
-        }
-    ],
     "user_config_template": {
         "enabled": false,
         "apikey": "yourREPOCKETAPIKey"
     },
-    "profile": "datacenter"
+    "profile": "datacenter",
+    "additional_details": "Repocket ended individual bandwidth sharing and closed signups. Repocket continues to support its SDK partners and selected Docker partners. Saved Money4Band settings are retained. Check your Repocket account to withdraw any remaining balance if it meets the minimum."
 }

@@ -28,7 +28,6 @@ balance, and payout status.
 | [ok] | [**ProxyBase**](https://peer.proxybase.org/dashboard/signup?referral=XfOz3zeURm) | [ok] | [ok] | [ok] | - | 1 | - | - |
 | [ok] | [**ProxyLite**](https://proxylite.ru/?r=PJTKXWN3) | [ok] | [ok] | - | - | - | See account dashboard for availability by region | - |
 | [ok] | [**Proxyrack Peer Program**](https://peer.proxyrack.com/ref/myoas6qttvhuvkzh8ffx90ns1ouhwgilfgamo5ex) | [ok] | [ok] | [ok] | 500 | - | PayPal, gift cards, wire transfer | - |
-| [ok] | [**Repocket**](https://link.repocket.co/hr8i) | [ok] | [ok] | [ok] | - | - | See account dashboard for available methods | - |
 | [ok] | [**Titan Network**](https://titannet.io) | [ok] | [ok] | - | - | - | - | - |
 | [ok] | [**TraffMonetizer**](https://traffmonetizer.io/?aff=366499) | [ok] | [ok] | [x] | - | - | USDT (TRC20), Wire transfer ($1,000 minimum) | - |
 | [ok] | [**URnetwork**](https://ur.io/c?bonus=YDATQM) (code: `YDATQM`) | [ok] | [ok] | - | - | - | - | - |
@@ -50,6 +49,7 @@ balance, and payout status.
 | [x] | [**PacketShare**](https://hub.docker.com/r/packetshare/packetshare) | [x] | - | - | - | - | - | - |
 | [x] | [**Pawns.app (legacy Traffic Sharing)**](https://pawns.app) | [x] | [x] | [x] | Unlimited | 1 | - | - |
 | [x] | [**Peer2Profit**](https://t.me/peer2profit_app_bot?start=165849012262da8d0aa13c8) | [x] | - | - | - | - | - | - |
+| [x] | [**Repocket**](https://repocket.com) | [x] | [x] | [x] | - | - | - | - |
 | [x] | [**SpeedShare**](https://speedshare.app/?ref=mindlessnerd) | [x] | - | - | - | - | - | - |
 | [x] | [**Spide Network**](https://spide.network/register.html?206a39) | [x] | [ok] | [x] | Unlimited | 1 | PayPal, BTC | - |
 | [x] | [**Teneo Protocol**](https://dashboard.teneo.pro/?code=qPgLn) (code: `qPgLn`) | [x] | [ok] | - | - | - | - | - |

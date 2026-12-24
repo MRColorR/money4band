@@ -303,20 +303,21 @@ def test_archived_provider_cannot_start_from_old_compose(tmp_path, proxy):
 
 
 @pytest.mark.parametrize("replacement", [False, True])
-def test_saved_direct_pawns_cannot_restart_without_builtin_source(
-    tmp_path, replacement
+@pytest.mark.parametrize("service", ["iproyalpawns", "repocket"])
+def test_saved_retired_provider_cannot_restart_without_builtin_source(
+    tmp_path, replacement, service
 ):
     from money4band.network.proxy_policy import check_proxy_compose
 
     path = tmp_path / "docker-compose.yaml"
-    path.write_text("services:\n  iproyalpawns: {}\n")
+    path.write_text(f"services:\n  {service}: {{}}\n")
     catalog = {
         "newcomers": {
             "active": True,
-            "entries": [_entry("IPROYALPAWNS", {})] if replacement else [],
+            "entries": [_entry(service.upper(), {})] if replacement else [],
         }
     }
-    with pytest.raises(ProxyPolicyError, match="Retired apps: iproyalpawns"):
+    with pytest.raises(ProxyPolicyError, match=f"Retired apps: {service}"):
         check_proxy_compose(path, catalog, {"proxies": {"enabled": False}})
 
 

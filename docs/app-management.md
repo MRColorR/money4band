@@ -63,13 +63,20 @@ m4b apps honeygain               # detailed info card for one app
 ```
 
 Interactively, the **App Catalog** screen also exposes a `m` shortcut to
-**manage category status** - toggle `newcomers` / `deprecated` on or off
-so they appear during **Setup Apps**.
+**manage category status** for candidates and archived apps. Retired entries
+stay out of **Setup Apps** even when the archive is enabled.
 
 ### Removed apps
 
 Archived integrations are disabled by default. See the [app directory](APPS.md)
 for their status and **App details** for the reason.
+
+Repocket ended individual bandwidth sharing and closed signups. Money4Band
+retains your saved Repocket settings and excludes the retired integration from
+Setup Apps and regenerated stacks. If Repocket is still running, stop its
+container in each affected instance. You can request a withdrawal from your
+Repocket account if your remaining balance meets the minimum.
+[Repocket announcement](https://repocket.com/)
 
 After upgrading an existing deployment, stop the previous stack, choose
 **Regenerate files from config**, and start it again. Recreate saved multi-proxy instances
