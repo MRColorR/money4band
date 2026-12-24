@@ -43,7 +43,7 @@ httptools==0.9.0
     # via uvicorn
 httpx==0.28.1
     # via money4band
-idna==3.20
+idna==3.22
     # via
     #   anyio
     #   httpx
