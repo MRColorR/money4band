@@ -56,6 +56,7 @@
         "device_limits": {
             "max_devices_per_account": "undocumented",
             "max_devices_per_ip": "undocumented",
+            "notes": "Official guideline: one device per unique IP/network (not stated as a hard cap).",
             "max_ips_per_account": 50
         },
         "ip_policy": {
@@ -67,7 +68,7 @@
             "proxy_source": "https://help.earn.fm/portal/en/kb/articles/why-was-my-ip-not-allowed-to-join-earnfm",
             "proxy_notes": "EarnFM blocks proxy and VPN connections for the standard sharing client.",
             "proxy_reviewed": "2026-12-05",
-            "mobile": true,
+            "mobile": false,
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
             "ipv6": "undocumented",
@@ -102,6 +103,8 @@
         },
         "confidence": "high",
         "sources": [
+            "https://help.earn.fm/portal/en/kb/articles/how-to-increase-earnings",
+            "https://help.earn.fm/portal/en/kb/articles/do-i-earn-more-if-i-run-earnfm-on-multiple-devices",
             "https://hub.docker.com/r/earnfm/fleetshare",
             "https://hub.docker.com/r/earnfm/earnfm-client",
             "https://help.earn.fm/portal/en/kb/articles/can-i-run-earnfm-at-scale-8-10-2023",
@@ -110,7 +113,7 @@
             "https://help.earn.fm/portal/en/kb/articles/what-payment-methods-are-there",
             "https://help.earn.fm/portal/en/kb/articles/how-many-ips-can-i-connect-on-my-account"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {

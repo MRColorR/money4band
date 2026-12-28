@@ -65,7 +65,7 @@
         },
         "docker": {
             "image_official": true,
-            "image_maintained": "undocumented",
+            "image_maintained": false,
             "last_update": "2024-09",
             "platforms": [
                 "linux/amd64"
@@ -84,7 +84,7 @@
         "sources": [
             "https://hub.docker.com/r/bearshare/bearshare"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [],
     "user_config_template": {

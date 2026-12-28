@@ -93,15 +93,10 @@
             "model": "pay per eligible GB",
             "min_payout": "$5",
             "payout_methods": [
-                "USDT"
+                "See account for available networks (Solana documented; $5 minimum)"
             ],
             "avg_monthly_residential_usd": "unknown",
-            "avg_monthly_datacenter_usd": "unknown",
-            "rates_usd_per_gb": {
-                "residential": 0.1,
-                "datacenter": 0.03,
-                "mobile": 0.15
-            }
+            "avg_monthly_datacenter_usd": "unknown"
         },
         "confidence": "low",
         "sources": [
@@ -109,7 +104,7 @@
             "https://docs.antgain.app/rewards",
             "https://docs.antgain.app/docs/rewards"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {

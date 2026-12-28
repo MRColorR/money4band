@@ -87,9 +87,7 @@
             "model": "per-GB",
             "min_payout": "See account dashboard",
             "payout_methods": [
-                "PayPal",
-                "gift cards",
-                "wire transfer"
+                "PayPal, gift cards, wire transfer (via Tremendous; options may vary by country)"
             ],
             "avg_monthly_residential_usd": "unknown",
             "avg_monthly_datacenter_usd": "unknown",
@@ -107,7 +105,7 @@
             "https://help.proxyrack.com/en/articles/9722403-what-is-the-payout-rate-for-the-peer-program",
             "https://help.proxyrack.com/en/articles/13830908-device-limit-single-account-policy"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {

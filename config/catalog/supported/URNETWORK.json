@@ -76,19 +76,19 @@
         },
         "ip_policy": {
             "residential": true,
-            "datacenter": "undocumented",
+            "datacenter": true,
             "vps": "undocumented",
             "vpn": "undocumented",
             "proxy": "undocumented",
-            "proxy_source": "https://urnetwork-docs.vercel.app/getting-started/providing/provider-linux#proxy-configuration-optional",
-            "proxy_notes": "URnetwork documents SOCKS5 through its own provider configuration. Permission for the Money4Band stack tunnel remains unverified.",
-            "proxy_reviewed": "2026-12-05",
-            "mobile": "undocumented",
+            "proxy_source": "https://ur.io/docs/hosted-proxies",
+            "proxy_notes": "Official SOCKS5 docs cover hosted proxies (consumer side), not provider egress. Permission for the Money4Band stack tunnel remains unverified.",
+            "proxy_reviewed": "2026-12-27",
+            "mobile": true,
             "adjacent_ips_accepted": "undocumented",
             "adjacent_ips_max": "undocumented",
             "ipv6": "undocumented",
             "geo_restrictions": "none known",
-            "quality_notes": "The community provider supports its own SOCKS5 configuration. Check current reward eligibility before using it."
+            "quality_notes": "Mobile providing is Wi-Fi-only by default. Check current reward eligibility before using it."
         },
         "docker": {
             "image_official": true,
@@ -100,16 +100,19 @@
             ]
         },
         "earnings": {
-            "model": "Metered public bandwidth (UR protocol)",
+            "model": "Metered public bandwidth; earnings proportional to public traffic carried, no fixed rate",
             "min_payout": "undocumented",
             "payout_methods": [
-                "undocumented"
+                "Bittensor SN25 stake (no cash payout)"
             ],
             "avg_monthly_residential_usd": "unknown",
             "avg_monthly_datacenter_usd": "unknown"
         },
         "confidence": "low",
         "sources": [
+            "https://ur.io/terms",
+            "https://ur.io/docs/bandwidth-sharing-apps",
+            "https://ur.io/docs/hosted-proxies",
             "https://hub.docker.com/r/bringyour/community-provider",
             "https://ur.io",
             "https://ur.io/docs",
@@ -117,7 +120,10 @@
             "https://hub.docker.com/r/bringyour/community-provider/tags",
             "https://ur.io/docs/overview"
         ],
-        "last_verified": "2026-12-05"
+        "warnings": [
+            "Terms revised 2026-12-20 cap redeemable value of contribution credits outside the service at $0.01."
+        ],
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {
