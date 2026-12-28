@@ -7,6 +7,7 @@ import argparse
 import json
 import re
 import sys
+import time
 from pathlib import Path
 from typing import Any
 
@@ -56,13 +57,30 @@ def documentation_entry(entry: dict[str, Any]) -> dict[str, Any]:
     return projected
 
 
+def fetch_manifest(client: httpx.Client, url: str) -> dict[str, Any]:
+    """Fetch a catalog manifest, retrying transient failures with backoff."""
+    for attempt in range(3):
+        try:
+            response = client.get(url)
+            response.raise_for_status()
+            return response.json()
+        except (httpx.TransportError, httpx.HTTPStatusError) as exc:
+            status = (
+                exc.response.status_code
+                if isinstance(exc, httpx.HTTPStatusError)
+                else None
+            )
+            if attempt == 2 or (status is not None and status < 500 and status != 429):
+                raise
+            time.sleep(2**attempt * 2)
+    raise AssertionError("unreachable")
+
+
 def refresh_snapshot() -> None:
     snapshot = json.loads(SNAPSHOT.read_text(encoding="utf-8"))
     with httpx.Client(timeout=20) as client:
         for source, url in SOURCE_URLS.items():
-            response = client.get(url)
-            response.raise_for_status()
-            manifest = response.json()
+            manifest = fetch_manifest(client, url)
             snapshot[source] = {
                 category: [
                     documentation_entry(entry)
