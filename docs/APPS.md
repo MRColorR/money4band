@@ -18,19 +18,19 @@ balance, and payout status.
 <!-- BEGIN:APPS_TABLE -->
 | Type | App | M4B Status | Residential | VPS/DC | Devices/Account | Devices/IP | Payout Methods | Est. Monthly (USD) |
 |:----:|-----|:----------:|:-----------:|:------:|:---------------:|:----------:|----------------|:------------------:|
-| [ok] | [**AntGain**](https://link.antgain.app/EYOOXFDK) | [ok] | [ok] | [ok] | - | - | USDT | - |
-| [ok] | [**Bitping**](https://app.bitping.com?r=qm7mIuX3) | [ok] | [ok] | [ok] | - | - | SOL | - |
+| [ok] | [**AntGain**](https://link.antgain.app/EYOOXFDK) | [ok] | [ok] | [ok] | - | - | See account for available networks (Solana documented; $5 minimum) | - |
+| [ok] | [**Bitping**](https://app.bitping.com?r=qm7mIuX3) | [ok] | [ok] | [ok] | - | - | SOL (other payout currencies may be available in account) | - |
 | [ok] | [**Earn.FM**](https://earn.fm/ref/MATTTAV6) | [ok] | [ok] | [x] | - | - | PayPal, BTC, LTC, USDT TRC20, Amazon.com or Starbucks gift cards (US) | - |
 | [ok] | [**Honeygain**](https://join.honeygain.com/MINDL15721) | [ok] | [ok] | [x] | 10 | 1 | Honeygain mode: PayPal (Tipalti) or JumpTask credits, JumpTask mode: GIFQ cashout options | - |
 | [ok] | [**Mysterium**](https://mystnodes.co/?referral_code=Tc7RaS7Fm12K3Xun6mlU9q9hbnjojjl9aRBW8ZA9) | [ok] | [ok] | [ok] | - | 1 | MYST (Polygon) | - |
 | [ok] | [**NetYield**](https://netyield.io/register?ref=MKL0VKGM) | [ok] | [ok] | [ok] | - | - | USDC (Solana) | - |
-| [ok] | [**PacketStream**](https://packetstream.io/share-bandwidth/?psr=v3wayrm3g9) | [ok] | [ok] | [x] | - | - | PayPal | - |
+| [ok] | [**PacketStream**](https://packetstream.io/share-bandwidth/?psr=v3wayrm3g9) | [ok] | [ok] | [x] | - | 1 | PayPal | - |
 | [ok] | [**ProxyBase**](https://peer.proxybase.org/dashboard/signup?referral=XfOz3zeURm) | [ok] | [ok] | [ok] | - | 1 | - | - |
 | [ok] | [**ProxyLite**](https://proxylite.ru/?r=PJTKXWN3) | [ok] | [ok] | - | - | - | See account dashboard for availability by region | - |
-| [ok] | [**Proxyrack Peer Program**](https://peer.proxyrack.com/ref/myoas6qttvhuvkzh8ffx90ns1ouhwgilfgamo5ex) | [ok] | [ok] | [ok] | 500 | - | PayPal, gift cards, wire transfer | - |
+| [ok] | [**Proxyrack Peer Program**](https://peer.proxyrack.com/ref/myoas6qttvhuvkzh8ffx90ns1ouhwgilfgamo5ex) | [ok] | [ok] | [ok] | 500 | - | PayPal, gift cards, wire transfer (via Tremendous; options may vary by country) | - |
 | [ok] | [**Titan Network**](https://titannet.io) | [ok] | [ok] | - | - | - | - | - |
 | [ok] | [**TraffMonetizer**](https://traffmonetizer.io/?aff=366499) | [ok] | [ok] | [x] | - | - | USDT (TRC20), Wire transfer ($1,000 minimum) | - |
-| [ok] | [**URnetwork**](https://ur.io/c?bonus=YDATQM) (code: `YDATQM`) | [ok] | [ok] | - | - | - | - | - |
+| [ok] | [**URnetwork**](https://ur.io/c?bonus=YDATQM) (code: `YDATQM`) | [ok] | [ok] | [ok] | - | - | Bittensor SN25 stake (no cash payout) | - |
 | [native] | [**EarnApp**](https://earnapp.com/i/3zulx7k) | [native] | [ok] | [x] | - | - | - | - |
 | [native] | [**Pawns.app (surveys and games)**](https://pawns.app/) | [native] | - | - | - | - | - | - |
 | [new] | [**ByteBenefit**](https://bytebenefit.io/invited?ref=FrrXA1) | [soon] | [ok] | - | - | - | - | - |
@@ -46,7 +46,7 @@ balance, and payout status.
 | [x] | [**GaGaNode**](https://www.gaganode.com) | [x] | [ok] | - | - | - | GaGa token (crypto) | - |
 | [x] | [**Gradient**](https://app.gradient.network/signup?code=9WOBKP) (code: `9WOBKP`) | [x] | [ok] | - | - | - | - | - |
 | [x] | [**Grass (Wynd Network)**](https://app.grass.io/register?referralCode=qyvJmxgNUhcLo2f) | [x] | [ok] | [x] | - | - | GRASS token (crypto) | - |
-| [x] | [**PacketShare**](https://hub.docker.com/r/packetshare/packetshare) | [x] | - | - | - | - | - | - |
+| [x] | [**PacketShare**](https://hub.docker.com/r/packetshare/packetshare) | [x] | - | - | - | 1 | - | - |
 | [x] | [**Pawns.app (legacy Traffic Sharing)**](https://pawns.app) | [x] | [x] | [x] | Unlimited | 1 | - | - |
 | [x] | [**Peer2Profit**](https://t.me/peer2profit_app_bot?start=165849012262da8d0aa13c8) | [x] | - | - | - | - | - | - |
 | [x] | [**Repocket**](https://link.repocket.co/hr8i) | [x] | [ok] | [ok] | - | - | See account dashboard for available methods | - |
