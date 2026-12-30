@@ -1,23 +1,46 @@
 "use strict";
 
+// Theme preference: "system" (default, follows prefers-color-scheme),
+// "light" or "dark" override, persisted in localStorage. The inline
+// anti-flash script in index.html applies a saved override before paint;
+// this script only wires the selector.
 (() => {
   const key = "money4band.dashboard.theme";
   const page = document.documentElement;
-  try {
-    if (localStorage.getItem(key) === "light") page.dataset.theme = "light";
-  } catch {
-    // Dark remains the default when browser storage is unavailable.
-  }
+
+  const stored = () => {
+    try {
+      const value = localStorage.getItem(key);
+      return value === "light" || value === "dark" ? value : "system";
+    } catch {
+      return "system";
+    }
+  };
+
+  const apply = (preference) => {
+    if (preference === "light" || preference === "dark") {
+      page.dataset.theme = preference;
+    } else {
+      delete page.dataset.theme;
+    }
+  };
+
+  apply(stored());
 
   document.addEventListener("DOMContentLoaded", () => {
-    const toggle = document.querySelector("#theme-toggle");
-    toggle.checked = page.dataset.theme === "dark";
-    toggle.addEventListener("change", () => {
-      page.dataset.theme = toggle.checked ? "dark" : "light";
+    const select = document.querySelector("#theme-select");
+    if (!select) return;
+    select.value = stored();
+    select.addEventListener("change", () => {
+      apply(select.value);
       try {
-        localStorage.setItem(key, page.dataset.theme);
+        if (select.value === "system") {
+          localStorage.removeItem(key);
+        } else {
+          localStorage.setItem(key, select.value);
+        }
       } catch {
-        // The switch still applies to the current page.
+        // The choice still applies to the current page.
       }
     });
   });

@@ -1,12 +1,24 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="robots" content="noindex,nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#12283d">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f8fc">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12283d">
   <title>Money4Band</title>
   <link rel="icon" href="/favicon.ico">
-  <script src="/scripts/theme.js"></script>
+  <script>
+    // Anti-flash: apply a saved override before first paint; no override
+    // means the theme follows the device via prefers-color-scheme.
+    try {
+      var savedTheme = localStorage.getItem("money4band.dashboard.theme");
+      if (savedTheme === "light" || savedTheme === "dark") {
+        document.documentElement.dataset.theme = savedTheme;
+      }
+    } catch (e) { /* Storage unavailable: system theme applies. */ }
+  </script>
+  <script src="/scripts/theme.js" defer></script>
   <link rel="stylesheet" href="/dashboard.css">
   <script src="/scripts/auth.js" defer></script>
   <script src="/scripts/dashboard.js" defer></script>
@@ -26,9 +38,12 @@
         <a href="#setup" data-view="setup">Setup</a>
       </nav>
       <div class="sidebar-bottom">
-        <label class="theme-switch">
-          <input id="theme-toggle" type="checkbox" role="switch" checked>
-          Dark mode
+        <label class="theme-select">Theme
+          <select id="theme-select">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
         </label>
         <a href="https://github.com/MRColorR/money4band#readme">Help &amp; documentation</a>
         <button id="sign-out" class="link-button" type="button" hidden>Sign out</button>
