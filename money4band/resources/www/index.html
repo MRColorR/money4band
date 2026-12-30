@@ -1,109 +1,143 @@
 <!doctype html>
-<html lang="en" data-theme="dark">
+<html lang="en">
 <head>
   <meta charset="utf-8">
+  <meta name="robots" content="noindex,nofollow">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#12283d">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f3f8fc">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#12283d">
   <title>Money4Band</title>
   <link rel="icon" href="/favicon.ico">
-  <script src="/scripts/theme.js"></script>
+  <script>
+    // Anti-flash: apply a saved override before first paint; no override
+    // means the theme follows the device via prefers-color-scheme.
+    try {
+      var savedTheme = localStorage.getItem("money4band.dashboard.theme");
+      if (savedTheme === "light" || savedTheme === "dark") {
+        document.documentElement.dataset.theme = savedTheme;
+      }
+    } catch (e) { /* Storage unavailable: system theme applies. */ }
+  </script>
+  <script src="/locales/en.js" defer></script>
+  <script src="/locales/it.js" defer></script>
+  <script src="/locales/es.js" defer></script>
+  <script src="/locales/pt-BR.js" defer></script>
+  <script src="/locales/fr.js" defer></script>
+  <script src="/locales/de.js" defer></script>
+  <script src="/locales/zh-Hans.js" defer></script>
+  <script src="/scripts/i18n.js" defer></script>
+  <script src="/scripts/theme.js" defer></script>
   <link rel="stylesheet" href="/dashboard.css">
   <script src="/scripts/auth.js" defer></script>
   <script src="/scripts/dashboard.js" defer></script>
   <script src="/scripts/setup.js" defer></script>
 </head>
 <body>
-  <a class="skip-link" href="#main">Skip to content</a>
+  <a class="skip-link" href="#main" data-i18n="skip.toContent">Skip to content</a>
   <div class="shell">
     <aside class="sidebar">
-      <a class="brand" href="#overview" aria-label="Money4Band overview">
+      <a class="brand" href="#overview" aria-label="Money4Band overview" data-i18n-aria-label="brand.overviewLabel">
         <img src="/.images/M4B_logo_small.png" alt="" width="42" height="42">
         <span>Money4Band</span>
       </a>
-      <nav aria-label="Dashboard">
-        <a href="#overview" data-view="overview" aria-current="page">Overview</a>
-        <a href="#app-directory" data-view="app-directory">App directory</a>
-        <a href="#setup" data-view="setup">Setup</a>
+      <nav aria-label="Dashboard" data-i18n-aria-label="nav.label">
+        <a href="#overview" data-view="overview" aria-current="page" data-i18n="nav.overview">Overview</a>
+        <a href="#app-directory" data-view="app-directory" data-i18n="nav.appDirectory">App directory</a>
+        <a href="#setup" data-view="setup" data-i18n="nav.setup">Setup</a>
       </nav>
       <div class="sidebar-bottom">
-        <label class="theme-switch">
-          <input id="theme-toggle" type="checkbox" role="switch" checked>
-          Dark mode
+        <label class="theme-select"><span data-i18n="theme.label">Theme</span>
+          <select id="theme-select">
+            <option value="system" data-i18n="theme.system">System</option>
+            <option value="light" data-i18n="theme.light">Light</option>
+            <option value="dark" data-i18n="theme.dark">Dark</option>
+          </select>
         </label>
-        <a href="https://github.com/MRColorR/money4band#readme">Help &amp; documentation</a>
-        <button id="sign-out" class="link-button" type="button" hidden>Sign out</button>
+        <label class="language-select"><span data-i18n="language.label">Language</span>
+          <select id="language-select">
+            <option value="en" lang="en">English</option>
+            <option value="it" lang="it">Italiano</option>
+            <option value="es" lang="es">Español</option>
+            <option value="pt-BR" lang="pt-BR">Português (Brasil)</option>
+            <option value="fr" lang="fr">Français</option>
+            <option value="de" lang="de">Deutsch</option>
+            <option value="zh-Hans" lang="zh-Hans">简体中文</option>
+          </select>
+        </label>
+        <a href="https://github.com/MRColorR/money4band#readme" data-i18n="nav.help">Help &amp; documentation</a>
+        <button id="sign-out" class="link-button" type="button" hidden data-i18n="auth.signOut">Sign out</button>
       </div>
     </aside>
     <main id="main" tabindex="-1">
       <section id="overview" aria-labelledby="overview-title">
         <header class="view-header">
           <div>
-            <h1 id="overview-title" tabindex="-1">Overview</h1>
-            <p>Manage your Money4Band stack and check what is running.</p>
+            <h1 id="overview-title" tabindex="-1" data-i18n="nav.overview">Overview</h1>
+            <p data-i18n="overview.subtitle">Manage your Money4Band stack and check what is running.</p>
             <p id="dashboard-access" role="status" hidden></p>
           </div>
-          <button type="button" id="refresh" class="secondary">Refresh status</button>
+          <button type="button" id="refresh" class="secondary" data-i18n="overview.refresh">Refresh status</button>
         </header>
         <p id="action-message" class="notice" role="status" hidden></p>
         <p id="overview-problem" class="notice warning" role="status" hidden></p>
-        <dl class="summary" aria-label="Stack summary">
-          <div><dt>Running containers</dt><dd id="running-count">—</dd></div>
-          <div><dt>Needs attention</dt><dd id="attention-count">—</dd></div>
-          <div><dt>Saved connection</dt><dd id="connection-status">—</dd></div>
+        <dl class="summary" aria-label="Stack summary" data-i18n-aria-label="overview.summaryLabel">
+          <div><dt data-i18n="overview.running">Running containers</dt><dd id="running-count">—</dd></div>
+          <div><dt data-i18n="overview.attention">Needs attention</dt><dd id="attention-count">—</dd></div>
+          <div><dt data-i18n="overview.savedConnection">Saved connection</dt><dd id="connection-status">—</dd></div>
         </dl>
         <section class="panel" aria-labelledby="workloads-title">
           <header class="panel-header">
             <div>
-              <h2 id="workloads-title">Stack</h2>
+              <h2 id="workloads-title" data-i18n="stack.title">Stack</h2>
               <p id="workload-status" role="status">Checking Docker…</p>
             </div>
             <div class="actions">
-              <button type="button" data-action="start" disabled>Start stack</button>
-              <button type="button" class="secondary" data-action="stop" disabled>Stop</button>
-              <button type="button" class="secondary" data-action="restart" disabled>Restart</button>
-              <button type="button" class="secondary danger" data-action="remove" hidden disabled>Remove</button>
+              <button type="button" data-action="start" disabled data-i18n="action.startStack">Start stack</button>
+              <button type="button" class="secondary" data-action="stop" disabled data-i18n="common.stop">Stop</button>
+              <button type="button" class="secondary" data-action="restart" disabled data-i18n="common.restart">Restart</button>
+              <button type="button" class="secondary danger" data-action="remove" hidden disabled data-i18n="common.remove">Remove</button>
             </div>
           </header>
           <div id="workload-list" class="workloads" hidden></div>
-          <a class="next-action" id="configure-stack" href="#setup" hidden>Set up Money4Band</a>
+          <a class="next-action" id="configure-stack" href="#setup" hidden data-i18n="stack.setupCta">Set up Money4Band</a>
         </section>
         <section class="panel inset form-grid" aria-labelledby="updates-title">
           <div>
-            <h2 id="updates-title">Money4Band updates</h2>
+            <h2 id="updates-title" data-i18n="updates.title">Money4Band updates</h2>
             <p id="update-status" role="status" tabindex="-1">Check for a newer Money4Band release.</p>
           </div>
           <div class="actions">
-            <button type="button" class="secondary" id="check-update">Check for updates</button>
-            <button type="button" id="install-update" hidden>Install update</button>
+            <button type="button" class="secondary" id="check-update" data-i18n="updates.check">Check for updates</button>
+            <button type="button" id="install-update" hidden data-i18n="updates.install">Install update</button>
           </div>
           <form id="rollback-form" class="form-grid" novalidate>
-            <label>Release version
+            <label><span data-i18n="updates.releaseVersion">Release version</span>
               <input id="rollback-version" type="text" placeholder="5.1.2" maxlength="32" autocomplete="off" spellcheck="false" aria-describedby="rollback-help">
             </label>
-            <p id="rollback-help">Enter an earlier release version.</p>
-            <div class="actions"><button type="submit" class="secondary" id="rollback-release">Roll back to release</button></div>
+            <p id="rollback-help" data-i18n="updates.rollbackHelp">Enter an earlier release version.</p>
+            <div class="actions"><button type="submit" class="secondary" id="rollback-release" data-i18n="updates.rollback">Roll back to release</button></div>
           </form>
         </section>
         <section class="panel inset form-grid" aria-labelledby="portable-title">
-          <h2 id="portable-title">Portable backups</h2>
+          <h2 id="portable-title" data-i18n="portable.title">Portable backups</h2>
           <p id="portable-access" role="status">Checking access to portable backups…</p>
           <div id="portable-controls" class="form-grid" hidden>
             <div>
-              <p>Before creating a backup, use <strong>Stop stack</strong> to remove the containers. Your saved settings and volumes are kept.</p>
-              <p><strong>Keep these ZIP files private.</strong> They contain credentials, settings and Docker data.</p>
+              <p data-i18n-html="portable.beforeBackupHtml">Before creating a backup, use <strong>Stop stack</strong> to remove the containers. Your saved settings and volumes are kept.</p>
+              <p data-i18n-html="portable.keepPrivateHtml"><strong>Keep these ZIP files private.</strong> They contain credentials, settings and Docker data.</p>
             </div>
             <div class="actions">
-              <button type="button" id="create-portable">Create portable backup</button>
-              <button type="button" class="secondary" id="refresh-portable">Refresh archives</button>
+              <button type="button" id="create-portable" data-i18n="portable.create">Create portable backup</button>
+              <button type="button" class="secondary" id="refresh-portable" data-i18n="portable.refreshArchives">Refresh archives</button>
             </div>
             <p id="portable-list-status" role="status">Loading portable backups…</p>
             <ul id="portable-archives" hidden></ul>
             <form id="portable-restore-form" class="form-grid" novalidate>
-              <label>Portable ZIP file
+              <label><span data-i18n="portable.zipFile">Portable ZIP file</span>
                 <input id="portable-file" type="file" accept=".zip,application/zip" aria-describedby="portable-restore-help">
               </label>
-              <p id="portable-restore-help">Restore into a fresh Money4Band installation. Restore does not start the stack.</p>
-              <div class="actions"><button type="submit" class="secondary" id="restore-portable">Restore portable backup</button></div>
+              <p id="portable-restore-help" data-i18n="portable.restoreHelp">Restore into a fresh Money4Band installation. Restore does not start the stack.</p>
+              <div class="actions"><button type="submit" class="secondary" id="restore-portable" data-i18n="portable.restore">Restore portable backup</button></div>
             </form>
             <p id="portable-status" class="notice" role="status" tabindex="-1" hidden></p>
           </div>
@@ -112,13 +146,13 @@
       <section id="app-directory" aria-labelledby="directory-title" hidden>
         <header class="view-header">
           <div>
-            <h1 id="directory-title" tabindex="-1">App directory</h1>
-            <p>Open provider accounts, check enrollment options, and compare app requirements.</p>
+            <h1 id="directory-title" tabindex="-1" data-i18n="nav.appDirectory">App directory</h1>
+            <p data-i18n="directory.subtitle">Open provider accounts, check enrollment options, and compare app requirements.</p>
           </div>
         </header>
         <div class="filters">
-          <label>Find an app <input id="app-search" type="search" placeholder="Search by name"></label>
-          <label>Category <select id="app-category"><option value="">All categories</option></select></label>
+          <label><span data-i18n="directory.findApp">Find an app</span> <input id="app-search" type="search" placeholder="Search by name" data-i18n-placeholder="directory.searchPlaceholder"></label>
+          <label><span data-i18n="directory.category">Category</span> <select id="app-category"><option value="" data-i18n="directory.allCategories">All categories</option></select></label>
         </div>
         <p id="directory-status" role="status">Loading the app directory…</p>
         <div id="app-cards" class="app-grid"></div>
@@ -126,79 +160,79 @@
       <section id="setup" aria-labelledby="setup-title" hidden>
         <header class="view-header">
           <div>
-            <h1 id="setup-title" tabindex="-1">Setup</h1>
-            <p>Configure your connection and earning apps.</p>
+            <h1 id="setup-title" tabindex="-1" data-i18n="nav.setup">Setup</h1>
+            <p data-i18n="setup.subtitle">Configure your connection and earning apps.</p>
           </div>
         </header>
         <p id="setup-status" class="notice" role="status">Loading your saved setup…</p>
-        <button type="button" class="secondary" id="retry-setup" hidden>Retry setup</button>
+        <button type="button" class="secondary" id="retry-setup" hidden data-i18n="setup.retry">Retry setup</button>
         <form class="panel inset setup-form" id="setup-form" novalidate hidden>
           <section aria-labelledby="connection-title" id="setup-connection">
-            <h2 tabindex="-1" id="connection-title">Connection</h2>
-            <label>Device name <input id="setup-device" autocomplete="off"></label>
+            <h2 tabindex="-1" id="connection-title" data-i18n="setup.connection">Connection</h2>
+            <label><span data-i18n="setup.deviceName">Device name</span> <input id="setup-device" autocomplete="off"></label>
             <fieldset>
-              <legend>How should your apps connect?</legend>
-              <label class="choice"><input type="radio" name="connection" value="direct" checked> Direct</label>
-              <label class="choice"><input type="radio" name="connection" value="proxy"> Through proxies</label>
+              <legend data-i18n="setup.howConnect">How should your apps connect?</legend>
+              <label class="choice"><input type="radio" name="connection" value="direct" checked> <span data-i18n="setup.direct">Direct</span></label>
+              <label class="choice"><input type="radio" name="connection" value="proxy"> <span data-i18n="setup.throughProxies">Through proxies</span></label>
             </fieldset>
             <div class="form-grid" id="setup-proxy-options" hidden>
               <fieldset>
-                <legend>Proxy addresses</legend>
+                <legend data-i18n="setup.proxyAddresses">Proxy addresses</legend>
                 <p id="saved-proxy-count"></p>
                 <div id="setup-proxy-list" class="form-grid"></div>
-                <button type="button" id="add-proxy" class="secondary">Add proxy</button>
+                <button type="button" id="add-proxy" class="secondary" data-i18n="setup.addProxy">Add proxy</button>
               </fieldset>
-              <label>Proxy exit IP type
+              <label><span data-i18n="setup.exitType">Proxy exit IP type</span>
                 <select id="setup-exit-type">
-                  <option value="mixed">Mixed or not sure</option>
-                  <option value="residential">Residential</option>
-                  <option value="datacenter">Datacenter</option>
+                  <option value="mixed" data-i18n="setup.exitMixed">Mixed or not sure</option>
+                  <option value="residential" data-i18n="setup.exitResidential">Residential</option>
+                  <option value="datacenter" data-i18n="setup.exitDatacenter">Datacenter</option>
                 </select>
               </label>
-              <label>Show in app selection
+              <label><span data-i18n="setup.showInSelection">Show in app selection</span>
                 <select id="setup-filter">
-                  <option value="all">Hide restricted apps</option>
-                  <option value="include_restricted">All apps</option>
-                  <option value="verified" hidden>Verified only (saved preference)</option>
+                  <option value="all" data-i18n="setup.hideRestricted">Hide restricted apps</option>
+                  <option value="include_restricted" data-i18n="setup.allApps">All apps</option>
+                  <option value="verified" hidden data-i18n="setup.verifiedOnlySaved">Verified only (saved preference)</option>
                 </select>
               </label>
-              <p>All apps includes provider-restricted apps with warnings. Apps without a supported tunnel route are unavailable.</p>
+              <p data-i18n="setup.filterNote">All apps includes provider-restricted apps with warnings. Apps without a supported tunnel route are unavailable.</p>
             </div>
-            <div class="actions"><button type="submit">Choose apps</button></div>
+            <div class="actions"><button type="submit" data-i18n="setup.chooseApps">Choose apps</button></div>
           </section>
           <section aria-labelledby="setup-app-title" id="setup-apps" hidden>
-            <h2 tabindex="-1" id="setup-app-title">Choose apps</h2>
+            <h2 tabindex="-1" id="setup-app-title" data-i18n="setup.chooseApps">Choose apps</h2>
             <p id="setup-app-info"></p>
             <div id="setup-app-list" class="form-grid"></div>
             <div class="actions">
-              <button type="button" id="back-to-connection" class="secondary">Back to connection</button>
-              <button type="submit">Review setup</button>
+              <button type="button" id="back-to-connection" class="secondary" data-i18n="setup.backToConnection">Back to connection</button>
+              <button type="submit" data-i18n="setup.reviewSetup">Review setup</button>
             </div>
           </section>
           <section aria-labelledby="setup-review-title" id="setup-review" hidden>
-            <h2 tabindex="-1" id="setup-review-title">Review setup</h2>
+            <h2 tabindex="-1" id="setup-review-title" data-i18n="setup.reviewSetup">Review setup</h2>
             <div id="setup-review-results" class="form-grid" aria-live="polite"></div>
             <div class="actions">
-              <button type="button" id="back-to-apps" class="secondary">Edit apps</button>
-              <button type="submit">Save setup</button>
+              <button type="button" id="back-to-apps" class="secondary" data-i18n="setup.backToApps">Edit apps</button>
+              <button type="submit" data-i18n="setup.saveSetup">Save setup</button>
             </div>
           </section>
         </form>
         <section class="panel inset setup-form" aria-labelledby="import-title">
-          <h2 id="import-title">Import a configuration</h2>
-          <p>Preview settings from a local file before saving them.</p>
+          <h2 id="import-title" data-i18n="import.title">Import a configuration</h2>
+          <p data-i18n="import.subtitle">Preview settings from a local file before saving them.</p>
           <p id="import-status" role="status" tabindex="-1">Checking supported formats…</p>
           <form id="import-form" class="form-grid" hidden>
-            <label>Source format <select id="import-format" required></select></label>
-            <label>Configuration file <input id="import-file" type="file" required></label>
-            <button type="submit" class="secondary" id="preview-import">Preview import</button>
+            <label><span data-i18n="import.sourceFormat">Source format</span> <select id="import-format" required></select></label>
+            <label><span data-i18n="import.configFile">Configuration file</span> <input id="import-file" type="file" required></label>
+            <button type="submit" class="secondary" id="preview-import" data-i18n="import.preview">Preview import</button>
           </form>
           <div id="import-review" class="form-grid" hidden>
-            <h3 id="import-review-title" tabindex="-1">Review imported settings</h3>
+            <h3 id="import-review-title" tabindex="-1" data-i18n="import.reviewTitle">Review imported settings</h3>
             <div id="import-results" class="form-grid" aria-live="polite"></div>
             <div class="actions">
-              <button type="button" class="secondary" id="cancel-import">Cancel</button>
-              <button type="button" id="save-import">Save imported settings</button>
+              <button type="button" class="secondary" id="cancel-import" data-i18n="common.cancel">Cancel</button>
+              <button type="button" id="save-import" data-i18n="import.save">Save imported settings</button>
             </div>
           </div>
         </section>
@@ -207,23 +241,23 @@
   </div>
   <dialog id="action-dialog" aria-labelledby="action-title" aria-describedby="action-description">
     <form method="dialog">
-      <h2 id="action-title">Confirm stack action</h2>
+      <h2 id="action-title" data-i18n="dialog.confirmTitle">Confirm stack action</h2>
       <p id="action-description"></p>
       <div class="actions">
-        <button type="submit" class="secondary" value="cancel" autofocus>Cancel</button>
-        <button type="submit" id="action-accept" value="confirm">Confirm</button>
+        <button type="submit" class="secondary" value="cancel" autofocus data-i18n="common.cancel">Cancel</button>
+        <button type="submit" id="action-accept" value="confirm" data-i18n="common.confirm">Confirm</button>
       </div>
     </form>
   </dialog>
   <dialog id="login-dialog" aria-labelledby="login-title">
     <form method="dialog" id="login-form">
-      <h2 id="login-title">Sign in to Money4Band</h2>
-      <p>Run <code>m4b dashboard show-key</code> to find your API key.</p>
-      <label>API key <input id="api-key" type="password" autocomplete="off" required autofocus></label>
+      <h2 id="login-title" data-i18n="auth.signInTitle">Sign in to Money4Band</h2>
+      <p data-i18n-html="auth.runCommandHtml">Run <code>m4b dashboard show-key</code> to find your API key.</p>
+      <label><span data-i18n="auth.apiKey">API key</span> <input id="api-key" type="password" autocomplete="off" required autofocus></label>
       <p id="sign-in-error" role="alert" class="inline-error"></p>
       <div class="actions">
-        <button type="button" class="secondary" id="cancel-sign-in">Cancel</button>
-        <button type="submit">Sign in</button>
+        <button type="button" class="secondary" id="cancel-sign-in" data-i18n="common.cancel">Cancel</button>
+        <button type="submit" data-i18n="auth.signIn">Sign in</button>
       </div>
     </form>
   </dialog>
