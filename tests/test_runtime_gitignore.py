@@ -87,5 +87,11 @@ def test_generated_user_data_stays_out_of_git(tmp_path, monkeypatch):
     ) as pending:
         pending.write(b'{"device_name": "test-device"}')
 
+    # The optional lock exports and bootstrapped tool are local artifacts.
+    for name in ("requirements.txt", "requirements-dev.txt", ".venv-uv/bin/uv"):
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("generated", encoding="utf-8")
+
     assert run_git("ls-files", "--others", "--exclude-standard") == ""
     assert set(run_git("ls-files").splitlines()) == {".gitignore", *shipped}

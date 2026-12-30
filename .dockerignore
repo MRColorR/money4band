@@ -4,6 +4,9 @@
 
 # Python
 .venv
+.venv-uv
+requirements.txt
+requirements-dev.txt
 __pycache__
 *.pyc
 *.pyo

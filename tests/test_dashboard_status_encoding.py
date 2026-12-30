@@ -84,7 +84,7 @@ class TestSourceIsAsciiOnly:
     def _project_py_files(self):
         for path in _REPO_ROOT.rglob("*.py"):
             rel = path.relative_to(_REPO_ROOT).as_posix()
-            if ".venv" in rel.split("/"):
+            if {".venv", ".venv-uv"}.intersection(rel.split("/")):
                 continue
             yield rel, path
 

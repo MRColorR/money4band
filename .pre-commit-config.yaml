@@ -31,25 +31,12 @@ repos:
         stages: [pre-commit]
 
   # uv.lock - must stay derived from pyproject.toml (the source of truth).
-  # Without this, pyproject can change without relocking, leaving the exported
-  # requirements files stale even though they still match an outdated lock.
+  # Dependabot updates this lock; requirements exports are generated on demand.
   - repo: local
     hooks:
       - id: uv-lock-check
         name: uv.lock in sync with pyproject.toml
         entry: uv lock --check
-        language: system
-        pass_filenames: false
-        files: (pyproject\.toml|uv\.lock)
-        stages: [pre-commit]
-
-  # Requirements - generated from pyproject.toml via uv.lock (source of truth).
-  # requirements.txt = runtime only; requirements-dev.txt = runtime + dev.
-  - repo: local
-    hooks:
-      - id: sync-requirements
-        name: Requirements files up-to-date
-        entry: uv run python scripts/sync_requirements.py --check
         language: system
         pass_filenames: false
         files: (pyproject\.toml|uv\.lock)

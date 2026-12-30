@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Synchronise requirements.txt and requirements-dev.txt from uv.lock.
+"""Generate local pip-compatible exports from the checked uv.lock; do not commit them.
 
 Usage (from project root):
     python scripts/sync_requirements.py            # overwrite files
-    python scripts/sync_requirements.py --check     # exit 1 if stale (CI / pre-commit)
+    python scripts/sync_requirements.py --check     # exit 1 if local exports are missing or stale
 """
 
 from __future__ import annotations
@@ -25,7 +25,7 @@ TARGETS: list[tuple[Path, list[str]]] = [
             "requirements-txt",
             "--no-hashes",
             "--no-emit-project",
-            "--frozen",
+            "--locked",
             # Runtime-only: exclude the dev group so this file stays minimal
             # for end users / supporters. Dev deps live in requirements-dev.txt.
             "--no-dev",
@@ -40,7 +40,7 @@ TARGETS: list[tuple[Path, list[str]]] = [
             "requirements-txt",
             "--no-hashes",
             "--no-emit-project",
-            "--frozen",
+            "--locked",
             "--group",
             "dev",
         ],
@@ -56,7 +56,9 @@ def _generate(cmd: list[str]) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sync requirements from uv.lock")
     parser.add_argument(
-        "--check", action="store_true", help="Exit 1 if files are stale (CI mode)"
+        "--check",
+        action="store_true",
+        help="Exit 1 if local exports are missing or stale",
     )
     args = parser.parse_args()
 
