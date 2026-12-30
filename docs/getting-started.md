@@ -159,8 +159,21 @@ executable beside the new one with a `.bak` suffix. Restart Money4Band after
 an update and follow the [catalog refresh steps](app-management.md#archived-apps)
 before restarting the stack.
 
-If you are coming from v4, back up the v4 directory and install v5 in its own
-directory. Use the v5 setup wizard to configure the apps you still use.
+If you are coming from v4, stop the old stack, back up its directory, and
+install v5 separately. Money4Band 4.11 settings can be imported with a
+redacted preview before making changes:
+
+```bash
+m4b import-setup m4b-4.11 /path/to/user-config.json
+m4b import-setup m4b-4.11 /path/to/user-config.json --apply
+m4b generate --yes
+```
+
+Apply only after reviewing the preview. The dashboard also supports this
+import format. Use the setup wizard for skipped settings or unsupported
+earlier v4 formats; confirm provider enrollment and traffic before retiring
+the old installation. Do not use the legacy developer migration script.
+See [import-setup](cli-reference.md#import-setup-source-file).
 
 ## First-Time Setup
 

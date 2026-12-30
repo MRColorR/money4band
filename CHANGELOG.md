@@ -3,6 +3,27 @@
 All notable changes to this project are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Added
+
+- Dashboard language selection in seven locales and system, light and dark
+  theme preferences stored locally.
+- Browser journey, accessibility and screenshot checks for the dashboard.
+
+### Changed
+
+- Refresh built-in app catalog policies and payout details, preserving referral
+  links and pending verification markers.
+- Clarify portable ZIP backup storage requirements and the v4.11 settings
+  importer. The unsupported legacy developer migration is read-only.
+- Update the five locked dependencies currently proposed by Dependabot.
+
+### Fixed
+
+- Improve responsive layout and checkbox/radio touch targets.
+- Localize common actionable API error messages without changing API clients.
+
 ## [5.2.1]
 
 ### Fixed

@@ -15,7 +15,7 @@ certifi==2026.10.18
     #   httpcore
     #   httpx
     #   requests
-cffi==2.0.0 ; platform_python_implementation != 'PyPy'
+cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via cryptography
 charset-normalizer==3.5.2
     # via requests
@@ -41,9 +41,9 @@ httpcore==1.0.9
     # via httpx
 httptools==0.9.0
     # via uvicorn
-httpx==0.28.1
+httpx==0.29.0
     # via money4band
-idna==3.20
+idna==3.22
     # via
     #   anyio
     #   httpx

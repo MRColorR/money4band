@@ -54,3 +54,7 @@ config/apps.d/*.json
 **/*.key
 **/*.keystore
 **/*.bak
+
+node_modules
+playwright-report
+test-results

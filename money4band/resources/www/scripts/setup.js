@@ -102,7 +102,7 @@
     if (!response.ok || !parsed) {
       const error = new Error(t("common.requestFailed"));
       if ([400, 409, 422].includes(response.status) && typeof parsed?.detail === "string") {
-        error.message = parsed.detail;
+        error.message = window.m4bI18n?.apiDetail(parsed.detail) ?? parsed.detail;
       }
       if (response.status === 401) error.message = t("auth.signInToContinue");
       throw error;

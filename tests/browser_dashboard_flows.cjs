@@ -31,8 +31,10 @@ const registry = {
   "/api/backups/portable": { archives: [] },
 };
 
-async function servedPage(browser, respond = () => undefined, baseUrl = origin) {
-  const page = await browser.newPage({ viewport: { width: 320, height: 720 } });
+async function servedPage(browser, respond = () => undefined, baseUrl = origin, options = {}) {
+  const context = await browser.newContext({ viewport: { width: 320, height: 720 }, locale: "en", colorScheme: "light", ...options });
+  const page = await context.newPage();
+  page.once("close", () => context.close().catch(() => {}));
   page.setDefaultTimeout(5000);
   await page.route(baseUrl + "/**", async (route) => {
     const url = new URL(route.request().url()).pathname;
@@ -49,7 +51,7 @@ async function servedPage(browser, respond = () => undefined, baseUrl = origin) 
     if (url === "/favicon.ico") {
       return route.fulfill({ path: path.join(root, "favicon.ico"), contentType: "image/x-icon" });
     }
-    if (url === "/" || url === "/dashboard.css" || url.startsWith("/scripts/")) {
+    if (url === "/" || url === "/dashboard.css" || url.startsWith("/scripts/") || url.startsWith("/locales/")) {
       const file = url === "/" ? "index.html" : url.slice(1);
       const contentType = url === "/" ? "text/html" : url.endsWith(".css") ? "text/css" : "application/javascript";
       return route.fulfill({ body: await fs.readFile(path.join(root, file)), contentType });
@@ -88,7 +90,7 @@ async function dashboardLoadsOnlyItsScripts(browser) {
     await page.goto(origin);
     await page.getByText("test-container", { exact: true }).waitFor();
     await page.getByText("No portable backups yet.", { exact: true }).waitFor();
-    assert.deepEqual(scripts.sort(), ["/scripts/auth.js", "/scripts/dashboard.js", "/scripts/setup.js", "/scripts/theme.js"].map((item) => origin + item));
+    assert.deepEqual(scripts.sort(), ["/scripts/auth.js", "/scripts/dashboard.js", "/scripts/setup.js", "/scripts/theme.js", "/scripts/i18n.js", ...["en", "it", "es", "pt-BR", "fr", "de", "zh-Hans"].map((locale) => "/locales/" + locale + ".js")].map((item) => origin + item).sort());
     assert.deepEqual(problems, []);
   } finally {
     await page.close();
@@ -120,26 +122,24 @@ async function overviewSkipsPortableBackupsWithoutAccess(browser) {
   }
 }
 
-async function darkThemeDefaultsAndRemembersTheSwitch(browser) {
+async function systemThemeDefaultsAndRemembersTheOverride(browser) {
   const page = await servedPage(browser);
-  const theme = () => page.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
   try {
     await page.goto(origin);
-    const toggle = page.getByRole("switch", { name: "Dark mode" });
-    await toggle.waitFor();
-    assert.equal(await theme(), "dark");
-    assert.equal(await toggle.isChecked(), true);
-    await toggle.press("Space");
-    assert.equal(await theme(), "light");
+    const select = page.locator("#theme-select");
+    assert.equal(await select.inputValue(), "system");
+    assert.equal(await page.locator("html").getAttribute("data-theme"), null);
+    await select.selectOption("dark");
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
     await page.reload();
-    assert.equal(await theme(), "light");
-    assert.equal(await toggle.isChecked(), false);
-    await toggle.press("Space");
-    assert.equal(await theme(), "dark");
+    assert.equal(await select.inputValue(), "dark");
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "dark");
+    await select.selectOption("light");
+    assert.equal(await page.locator("html").getAttribute("data-theme"), "light");
+    await select.selectOption("system");
+    assert.equal(await page.locator("html").getAttribute("data-theme"), null);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
-  } finally {
-    await page.close();
-  }
+  } finally { await page.close(); }
 }
 
 async function dashboardDistinguishesOwnershipFromEmptyStack(browser) {
@@ -585,7 +585,7 @@ async function run() {
     importReviewKeepsKeyboardFocus, staleImportPreviewIsDiscarded,
     updateCanBeRetriedAfterBusyResponse, updateCheckReportsGitHubRateLimit, rollbackRequiresConfirmation,
     portableBackupUsesSessionAndConfirmsRestore, overviewSkipsPortableBackupsWithoutAccess,
-    darkThemeDefaultsAndRemembersTheSwitch, pinnedReferralKeepsMatchingCredit];
+    systemThemeDefaultsAndRemembersTheOverride, pinnedReferralKeepsMatchingCredit];
   try {
     for (const test of tests) {
       try {
@@ -601,7 +601,8 @@ async function run() {
   }
 }
 
-run().catch((error) => {
+module.exports = { servedPage, origin };
+if (require.main === module) run().catch((error) => {
   console.error(error);
   process.exitCode = 1;
 });

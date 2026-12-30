@@ -70,3 +70,8 @@ config/.*setup_progress.json
 
 # Installation mutation lock markers
 *.m4b-lock
+
+# Browser test dependencies and reports
+/node_modules/
+/playwright-report/
+/test-results/

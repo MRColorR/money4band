@@ -394,35 +394,30 @@ class TestMigrate:
         assert result is True
         output = capsys.readouterr().out
         assert "DRY RUN" in output
+        assert all(
+            value not in output
+            for value in ("test@test.com", "pass123", "sdk-node-real123", "testbox")
+        )
         # Originals should NOT have .bak
         assert not (root / ".env.bak").exists()
 
-    def test_full_migration(self, tmp_path: Path) -> None:
+    def test_retired_migration_does_not_modify_source(self, tmp_path: Path) -> None:
         root = self._setup_project(tmp_path)
-        result = migrate(str(root))
-        assert result is True
-        # .bak created
-        assert (root / ".env.bak").exists()
-        # user-config written
+        env = root / ".env"
         uc_path = root / "config" / "user-config.json"
-        assert uc_path.exists()
-        content = uc_path.read_text(encoding="utf-8")
-        # In test env, crypto may encrypt or leave plaintext - both are valid
-        if not content.startswith("M4B_ENCRYPTED:"):
-            config = json.loads(content)
-            assert config["apps"]["earnapp"]["uuid"] == "sdk-node-real123"
-            assert config["apps"]["earnapp"]["enabled"] is True
-            assert config["device_info"]["device_name"] == "testbox"
+        uc_path.write_text('{"existing": true}', encoding="utf-8")
+        original = env.read_bytes(), uc_path.read_bytes()
+        assert migrate(str(root)) is False
+        assert (env.read_bytes(), uc_path.read_bytes()) == original
+        assert not (root / ".env.bak").exists()
+        assert not (root / "config" / "user-config.json.bak").exists()
 
-    def test_already_encrypted_skips(self, tmp_path: Path) -> None:
+    def test_already_encrypted_is_not_modified(self, tmp_path: Path) -> None:
         root = self._setup_project(tmp_path)
-        # Write encrypted marker to user-config
-        (root / "config" / "user-config.json").write_text(
-            "M4B_ENCRYPTED:fakeciphertext"
-        )
-        result = migrate(str(root))
-        assert result is True
-        # No .bak created
+        config = root / "config" / "user-config.json"
+        config.write_text("M4B_ENCRYPTED:fakeciphertext")
+        assert migrate(str(root)) is False
+        assert config.read_text() == "M4B_ENCRYPTED:fakeciphertext"
         assert not (root / ".env.bak").exists()
 
     def test_missing_template_fails(self, tmp_path: Path) -> None:

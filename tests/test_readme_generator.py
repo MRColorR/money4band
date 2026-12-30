@@ -325,7 +325,7 @@ class TestGenerateReadmeTable:
 
     def test_active_app_row(self) -> None:
         table = generate_readme_table(_SAMPLE_CONFIG)
-        assert "[**TestApp**](https://example.com/ref/123)" in table
+        assert "[**TestApp**](https://example.com/ref/123) (referral link)" in table
 
     def test_standalone_app_with_referral(self) -> None:
         config = {
@@ -339,7 +339,7 @@ class TestGenerateReadmeTable:
             }
         }
         assert (
-            "| [**NATIVEAPP**](https://example.com/ref/native) | Standalone install |"
+            "| [**NATIVEAPP**](https://example.com/ref/native) (referral link) | Standalone install |"
             in generate_readme_table(config)
         )
 
@@ -387,7 +387,7 @@ class TestGenerateAppsMdTable:
         table = generate_apps_md_table(_SAMPLE_CONFIG)
         assert (
             "| [**UnstableApp**](https://example.com/signup?code=ABC123) "
-            "(code: `ABC123`) |" in table
+            "(referral link) (code: `ABC123`) |" in table
         )
 
     def test_device_limits(self) -> None:
