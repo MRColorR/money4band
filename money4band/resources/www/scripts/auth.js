@@ -1,6 +1,7 @@
 "use strict";
 
 (() => {
+  const t = window.m4bI18n?.t ?? ((key) => key);
   const button = document.querySelector("#sign-out");
   const dialog = document.querySelector("#login-dialog");
   const form = document.querySelector("#login-form");
@@ -49,11 +50,11 @@
       if (await signInWithToken(input.value.trim())) {
         dialog.close("signed-in");
       } else {
-        errorOutput.textContent = "The API key was rejected. Check the key and try again.";
+        errorOutput.textContent = t("auth.keyRejected");
         input.select();
       }
     } catch {
-      errorOutput.textContent = "Money4Band could not be reached. Try again.";
+      errorOutput.textContent = t("auth.unreachable");
     } finally {
       submit.disabled = false;
     }
@@ -70,7 +71,7 @@
     } catch {
       const message = document.querySelector("#action-message");
       message.hidden = false;
-      message.textContent = "Could not sign out. Try again.";
+      message.textContent = t("auth.signOutFailed");
     }
   });
 

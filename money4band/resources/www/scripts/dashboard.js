@@ -2,23 +2,27 @@
 
 (() => {
   const get = (selector) => document.querySelector(selector);
+  const t = window.m4bI18n?.t ?? ((key) => key);
   const views = ["overview", "app-directory", "setup"];
   const controls = [...document.querySelectorAll("[data-action]")];
   const attentionStates = new Set(["dead", "paused", "restarting"]);
-  const actionLabels = {
-    start: "Start stack",
-    stop: "Stop stack",
-    restart: "Restart stack",
-    remove: "Remove stack",
-    update: "Install update",
-    rollback: "Roll back to release",
-    restore: "Restore portable backup",
+  // Labels are looked up at use time so a language change applies
+  // without reloading the page.
+  const actionLabelKeys = {
+    start: "action.startStack",
+    stop: "action.stopStack",
+    restart: "action.restartStack",
+    remove: "action.removeStack",
+    update: "updates.install",
+    rollback: "updates.rollback",
+    restore: "portable.restore",
   };
-  const confirmationCopy = {
-    stop: "This stops and removes the containers in this Money4Band installation. Saved settings and named volumes are kept.",
-    restart: "Containers in this Money4Band installation may be briefly unavailable.",
-    remove: "This removes the containers in this Money4Band installation. Saved settings and named volumes are kept.",
-    update: "Money4Band will install the available release. Reopen the dashboard after it finishes.",
+  const actionLabel = (action) => t(actionLabelKeys[action]);
+  const confirmationKeys = {
+    stop: "confirm.stop",
+    restart: "confirm.restart",
+    remove: "confirm.remove",
+    update: "confirm.update",
   };
   let currentView;
   let catalog;
@@ -32,6 +36,8 @@
   let portableArchives = [];
   const portablePath = "/api/backups/portable";
   let catalogVisible = false;
+  let lastStatusError;
+  let updateTouched = false;
 
   function element(tag, value, className) {
     const node = document.createElement(tag);
@@ -50,7 +56,7 @@
   async function request(path, options) {
     const response = await window.m4bFetch(path, options);
     if (!response.ok) {
-      const error = new Error("Money4Band could not complete this request.");
+      const error = new Error(t("common.requestFailed"));
       error.status = response.status;
       const operationConflict = response.status === 409
         && (path.startsWith("/api/stack/") || path === "/api/update/apply");
@@ -111,11 +117,14 @@
     app.append(element("strong", container.name));
     if (!grouped && container.project) app.append(element("p", container.project));
     const state = element("div");
-    const display = humanize(container.state) || "Unknown";
+    const stateKey = "state." + String(container.state || "").toLowerCase();
+    const translatedState = t(stateKey);
+    const display = (translatedState === stateKey ? humanize(container.state) : translatedState)
+      || t("container.unknown");
     state.append(element("span", display, needsAttention(container) ? "tag warn" : running(container) ? "tag ok" : "tag"));
     if (container.status) state.append(element("p", container.status));
     const route = element("div");
-    if (!grouped) route.append(element("span", container.route || "Route unavailable"));
+    if (!grouped) route.append(element("span", container.route || t("container.routeUnavailable")));
     if (container.ports) route.append(element("p", container.ports));
     row.append(app, state, route);
     return row;
@@ -128,17 +137,17 @@
       if (!projects.has(project)) projects.set(project, []);
       projects.get(project).push(container);
     }
-    get("#workloads-title").textContent = projects.size > 1 ? "Stacks" : "Stack";
+    get("#workloads-title").textContent = projects.size > 1 ? t("stack.stacks") : t("stack.title");
     if (projects.size < 2 && !containers.some((container) => container.route?.startsWith("Proxy "))) {
       list.replaceChildren(...containers.map((container) => renderContainer(container)));
       return;
     }
 
     const groups = [...projects].map(([project, rows]) => ({
-      project: project || "Project unavailable", route: rows[0].route || "", rows,
+      project: project || t("stack.projectUnavailable"), route: rows[0].route || "", rows,
     }));
-    groups.sort((left, right) => left.route.localeCompare(right.route, undefined, { numeric: true })
-      || left.project.localeCompare(right.project));
+    groups.sort((left, right) => left.route.localeCompare(right.route, window.m4bI18n?.language, { numeric: true })
+      || left.project.localeCompare(right.project, window.m4bI18n?.language));
     list.replaceChildren(...groups.map(({ project, route, rows }, index) => {
       const group = element("section", "", "workload-group");
       const heading = element("h3", route ? route + " · " + project : project);
@@ -161,43 +170,43 @@
     const setupLink = get("#configure-stack");
     get("#running-count").textContent = countsAvailable ? containers.filter(running).length : "—";
     get("#attention-count").textContent = countsAvailable ? containers.filter(needsAttention).length : "—";
-    get("#connection-status").textContent = !setupKnown ? "Unavailable" : !setupDone ? "Not configured"
-      : userConfig?.proxies?.enabled ? "Proxy" : userConfig ? "Direct" : "Unavailable";
+    get("#connection-status").textContent = !setupKnown ? t("connection.unavailable")
+      : !setupDone ? t("connection.notConfigured")
+      : userConfig?.proxies?.enabled ? t("connection.proxy")
+      : userConfig ? t("connection.direct") : t("connection.unavailable");
 
-    const accessMessages = {
-      local: "Dashboard access is local only.",
-      network: "Dashboard network access is enabled. Remote access requires an API key.",
-    };
-    message("#dashboard-access", accessMessages[status?.dashboard_access] || "");
+    const accessKeys = { local: "access.local", network: "access.network" };
+    message("#dashboard-access",
+      accessKeys[status?.dashboard_access] ? t(accessKeys[status.dashboard_access]) : "");
     const portableAccess = status?.capabilities?.portable_backups;
     get("#portable-controls").hidden = portableAccess !== true;
     message("#portable-access", portableAccess === true ? "" : portableAccess === false
-      ? "Sign in with the API key to manage portable backups."
-      : "Refresh status to check access to portable backups.");
+      ? t("portable.signInToManage")
+      : t("portable.refreshToCheck"));
 
     let problem = "";
     if (!status) {
       problem = requestError?.status === 401
-        ? "Sign in with the API key to view stack status. Refresh status to sign in again."
-        : "The dashboard could not load stack status. Refresh status to try again.";
-      overviewStatus.textContent = "Stack status unavailable.";
+        ? t("status.signInToView")
+        : t("status.loadFailed");
+      overviewStatus.textContent = t("status.unavailable");
     } else if (!available) {
       problem = status.docker_available
-        ? "Money4Band could not list Docker containers. Check your Docker context and permissions, then refresh."
-        : "Docker is unavailable. Check that Docker is running and accessible to Money4Band, then refresh.";
-      overviewStatus.textContent = "Container data unavailable.";
+        ? t("status.dockerListFailed")
+        : t("status.dockerUnavailable");
+      overviewStatus.textContent = t("status.containerDataUnavailable");
     } else if (ownershipUnverified) {
       overviewStatus.textContent = containers.length
-        ? "Showing verified containers only."
-        : "Container ownership could not be verified.";
+        ? t("status.verifiedOnly")
+        : t("status.ownershipUnverified");
     } else if (!containers.length) {
       overviewStatus.textContent = setupKnown && !setupDone
-        ? "Finish setup to start your stack."
-        : "No containers were found for this installation.";
+        ? t("status.finishSetup")
+        : t("status.noContainersFound");
     } else {
       overviewStatus.textContent = containers.some(running)
-        ? "Container status from Docker."
-        : "No containers are running.";
+        ? t("status.fromDocker")
+        : t("status.noneRunning");
     }
     const warnings = Array.isArray(status?.warnings) ? status.warnings.filter((item) => typeof item === "string") : [];
     message("#overview-problem", [problem, ...warnings].filter(Boolean).join(" "), true);
@@ -215,7 +224,8 @@
       .then(([live, config]) => {
         status = live.status === "fulfilled" ? live.value : undefined;
         userConfig = config.status === "fulfilled" ? config.value : undefined;
-        renderStatus(live.status === "rejected" ? live.reason : undefined);
+        lastStatusError = live.status === "rejected" ? live.reason : undefined;
+        renderStatus(lastStatusError);
       })
       .finally(() => {
         refresh.disabled = false;
@@ -224,11 +234,12 @@
     return pendingRefresh;
   }
 
-  function confirmAction(action, description = confirmationCopy[action]) {
+  function confirmAction(action, description) {
     const dialog = get("#action-dialog");
-    get("#action-title").textContent = actionLabels[action];
-    get("#action-description").textContent = description;
-    get("#action-accept").textContent = actionLabels[action];
+    get("#action-title").textContent = actionLabel(action);
+    get("#action-description").textContent =
+      description ?? (confirmationKeys[action] ? t(confirmationKeys[action]) : "");
+    get("#action-accept").textContent = actionLabel(action);
     dialog.returnValue = "";
     dialog.showModal();
     return new Promise((resolve) => {
@@ -237,19 +248,19 @@
   }
 
   async function runAction(action) {
-    if (pendingAction || (confirmationCopy[action] && !await confirmAction(action))) return;
+    if (pendingAction || (confirmationKeys[action] && !await confirmAction(action))) return;
     pendingAction = true;
     updateControls();
-    message("#action-message", actionLabels[action] + " in progress…");
+    message("#action-message", t("action.inProgress", { action: actionLabel(action) }));
     try {
       const response = await post("/api/stack/" + action);
       const warnings = Array.isArray(response.warnings)
         ? response.warnings.filter((warning) => typeof warning === "string" && warning.trim())
         : [];
-      message("#action-message", [response.message || "Stack action completed.", ...warnings].join(" "), warnings.length > 0);
+      message("#action-message", [response.message || t("action.completed"), ...warnings].join(" "), warnings.length > 0);
     } catch (error) {
       message("#action-message", error.status === 409 ? error.message
-        : actionLabels[action] + " failed. Check Docker and the Money4Band logs.", true);
+        : t("action.failed", { action: actionLabel(action) }), true);
     } finally {
       pendingAction = false;
       await refreshStatus();
@@ -265,21 +276,22 @@
 
   async function checkUpdate() {
     if (pendingRelease) return;
+    updateTouched = true;
     setReleaseBusy(true);
-    message("#update-status", "Checking for updates…");
+    message("#update-status", t("updates.checking"));
     try {
       const release = await request("/api/update/check");
       latestVersion = release.update_available ? release.latest_version : undefined;
       message("#update-status", latestVersion
-        ? "Version " + latestVersion + " is available."
-        : "You are running version " + release.current_version + ". No update is available.");
+        ? t("updates.available", { version: latestVersion })
+        : t("updates.current", { version: release.current_version }));
       get("#install-update").hidden = !latestVersion;
     } catch (error) {
       latestVersion = undefined;
       get("#install-update").hidden = true;
       message("#update-status", error.status === 503
         ? error.message
-        : "Could not check for updates. Try again.", true);
+        : t("updates.checkFailed"), true);
     } finally {
       setReleaseBusy(false);
     }
@@ -287,17 +299,18 @@
 
   async function applyRelease(action, version, confirmation) {
     if (pendingRelease || !await confirmAction(action, confirmation)) return;
+    updateTouched = true;
     setReleaseBusy(true);
-    message("#update-status", "Installing Money4Band…");
+    message("#update-status", t("updates.installing"));
     try {
       const updated = await post("/api/update/apply", { version });
-      message("#update-status", "Installed version " + updated.updated_to + ". Reopen Money4Band to use the update.");
+      message("#update-status", t("updates.installed", { version: updated.updated_to }));
       get("#install-update").hidden = true;
       latestVersion = undefined;
     } catch (error) {
-      let detail = "The update failed. Check the release version and the Money4Band logs.";
+      let detail = t("updates.failed");
       if (error.status === 409) detail = error.message;
-      if (error.status === 401) detail = "Sign in with the API key to install a release.";
+      if (error.status === 401) detail = t("updates.signInToInstall");
       message("#update-status", detail, true);
     } finally {
       setReleaseBusy(false);
@@ -310,12 +323,13 @@
     const versionField = get("#rollback-version");
     const version = versionField.value.trim();
     if (!/^v?[0-9]+\.[0-9]+\.[0-9]+$/.test(version)) {
-      message("#update-status", "Enter a release version like 5.1.2.", true);
+      updateTouched = true;
+      message("#update-status", t("updates.enterVersionLike"), true);
       versionField.focus();
       return;
     }
     return applyRelease("rollback", version,
-      "Install Money4Band " + version + "? Check that your configuration is compatible with that release. Reopen the dashboard after it finishes.");
+      t("updates.rollbackConfirm", { version }));
   }
 
   function setPortableBusy(busy) {
@@ -326,8 +340,8 @@
   }
 
   function portableError(error) {
-    if (error.status === 401) return "Sign in to manage portable backups.";
-    return error.status ? error.message : "The dashboard could not reach Money4Band. Try again.";
+    if (error.status === 401) return t("portable.signIn");
+    return error.status ? error.message : t("portable.unreachable");
   }
 
   function renderArchives(archives) {
@@ -336,23 +350,25 @@
     const list = get("#portable-archives");
     list.replaceChildren(...portableArchives.map((entry) => {
       const item = element("li");
-      const link = element("a", "Download " + entry.name);
+      const link = element("a", t("portable.download", { name: entry.name }));
       link.href = portablePath + "/" + encodeURIComponent(entry.name);
       link.download = entry.name;
       item.append(link);
       if (Number.isSafeInteger(entry.size) && entry.size >= 0) {
-        item.append(" · " + new Intl.NumberFormat().format(entry.size) + " bytes");
+        item.append(" · " + t("portable.bytes", {
+          size: new Intl.NumberFormat(window.m4bI18n?.language).format(entry.size),
+        }));
       }
       return item;
     }));
     list.hidden = !portableArchives.length;
-    message("#portable-list-status", portableArchives.length ? "" : "No portable backups yet.");
+    message("#portable-list-status", portableArchives.length ? "" : t("portable.noneYet"));
   }
 
   async function refreshPortable() {
     if (pendingPortable || status?.capabilities?.portable_backups !== true) return;
     setPortableBusy(true);
-    message("#portable-list-status", "Loading portable backups…");
+    message("#portable-list-status", t("portable.loading"));
     try {
       const result = await request(portablePath);
       renderArchives(result.archives || []);
@@ -366,11 +382,11 @@
   async function createPortable() {
     if (pendingPortable || status?.capabilities?.portable_backups !== true) return;
     setPortableBusy(true);
-    message("#portable-status", "Creating portable backup…");
+    message("#portable-status", t("portable.creating"));
     try {
       const archive = await post(portablePath, {});
       renderArchives([archive, ...portableArchives.filter((entry) => entry.name !== archive.name)]);
-      message("#portable-status", "Portable backup created. Download it from the list and keep it private.");
+      message("#portable-status", t("portable.created"));
     } catch (error) {
       message("#portable-status", portableError(error), true);
     } finally {
@@ -385,23 +401,23 @@
     const field = get("#portable-file");
     const file = field.files[0];
     if (!file?.size || !/\.zip$/i.test(file.name)) {
-      message("#portable-status", "Choose a portable ZIP backup first.", true);
+      message("#portable-status", t("portable.chooseZip"), true);
       field.focus();
       return;
     }
     if (!await confirmAction("restore",
-      "Restore " + file.name + "? Restore requires a stopped stack and a fresh installation. The ZIP contains credentials and Docker data.")) return;
+      t("portable.restoreConfirm", { name: file.name }))) return;
     setPortableBusy(true);
-    message("#portable-status", "Uploading and restoring portable backup…");
+    message("#portable-status", t("portable.restoring"));
     try {
       const result = await request(portablePath + "/restore", {
         method: "POST",
         headers: { "Content-Type": "application/zip" },
         body: file,
       });
-      if (result.status !== "ok") throw new Error("Could not restore the portable backup.");
+      if (result.status !== "ok") throw new Error(t("portable.restoreFailed"));
       field.value = "";
-      message("#portable-status", "Portable backup restored. Restart the dashboard to load the restored API key and settings. Review the saved setup before starting the stack.");
+      message("#portable-status", t("portable.restored"));
       refreshStatus();
     } catch (error) {
       message("#portable-status", portableError(error), true);
@@ -452,30 +468,35 @@
     const card = element("article", "", "app-card");
     card.append(element("h3", details.official_name || app.name));
     const meta = element("div", "", "app-meta");
+    const statusKey = "appStatus." + String(details.status || "").toLowerCase();
+    const translatedStatus = t(statusKey);
     meta.append(
-      element("span", humanize(details.status) || "Status undocumented", "tag"),
-      element("span", active ? humanize(category) : humanize(category) + " · inactive", "tag"),
-      element("span", app._source || summary?.source || "builtin", "tag")
+      element("span",
+        (translatedStatus === statusKey ? humanize(details.status) : translatedStatus)
+          || t("catalog.statusUndocumented"), "tag"),
+      element("span", active ? humanize(category)
+        : t("catalog.inactive", { category: humanize(category) }), "tag"),
+      element("span", app._source || summary?.source || t("catalog.builtin"), "tag")
     );
     card.append(meta);
     if (app.additional_details) card.append(element("p", app.additional_details));
     const payout = stringDetail(details.earnings?.min_payout);
     const estimate = stringDetail(details.earnings?.avg_monthly_residential_usd);
-    if (payout) card.append(element("p", "Catalog minimum payout · " + payout));
-    if (estimate) card.append(element("p", "Catalog estimate per month (USD) · " + estimate));
+    if (payout) card.append(element("p", t("catalog.minPayout", { value: payout })));
+    if (estimate) card.append(element("p", t("catalog.estimate", { value: estimate })));
 
     const links = element("div", "", "app-links");
     const dashboard = webUrl(app.dashboard);
     const website = webUrl(details.official_url);
     const terms = webUrl(details.tos_url);
     const referral = referralFor(app, summary);
-    if (dashboard) links.append(appLink("Provider dashboard", dashboard));
-    if (website) links.append(appLink("Official site", website));
-    if (terms) links.append(appLink("Provider terms", terms));
-    if (referral.url) links.append(appLink("Referral sign-up", referral.url, true));
+    if (dashboard) links.append(appLink(t("catalog.providerDashboard"), dashboard));
+    if (website) links.append(appLink(t("catalog.officialSite"), website));
+    if (terms) links.append(appLink(t("catalog.providerTerms"), terms));
+    if (referral.url) links.append(appLink(t("catalog.referralSignUp"), referral.url, true));
     if (links.childElementCount) card.append(links);
-    if (referral.code) card.append(element("p", "Referral code · " + referral.code));
-    if (referral.contributor) card.append(element("p", "Referral contributed by " + referral.contributor));
+    if (referral.code) card.append(element("p", t("catalog.referralCode", { code: referral.code })));
+    if (referral.contributor) card.append(element("p", t("catalog.referralContributor", { name: referral.contributor })));
     return card;
   }
 
@@ -486,14 +507,16 @@
     const filtered = catalog.filter((entry) => (!category || entry.category === category)
       && [entry.app.name, entry.app.app_details?.official_name].some((name) => name?.toLowerCase().includes(query)));
     get("#app-cards").replaceChildren(...filtered.map(catalogApp));
-    message("#directory-status", filtered.length ? filtered.length + (filtered.length === 1 ? " app" : " apps")
-      : "No apps match. Clear search or choose another category.");
+    message("#directory-status", filtered.length
+      ? t(filtered.length === 1 ? "directory.appCountOne" : "directory.appCountOther",
+          { count: filtered.length })
+      : t("directory.noMatch"));
   }
 
   async function loadCatalog() {
     if (catalog || catalogVisible) return;
     catalogVisible = true;
-    message("#directory-status", "Loading the app directory…");
+    message("#directory-status", t("directory.loading"));
     try {
       const [config, summaries] = await Promise.all([
         request("/api/config/app"), request("/api/apps").catch(() => []),
@@ -513,7 +536,7 @@
       }
       showCatalog();
     } catch {
-      message("#directory-status", "The app directory could not load. Return to this page to try again.", true);
+      message("#directory-status", t("directory.loadFailed"), true);
     } finally {
       catalogVisible = false;
     }
@@ -554,8 +577,17 @@
     button.addEventListener("click", () => runAction(button.dataset.action));
   }
   window.addEventListener("hashchange", () => showView());
+  document.addEventListener("m4b:languagechange", () => {
+    renderStatus(lastStatusError);
+    if (!updateTouched) message("#update-status", t("updates.checkPrompt"));
+    if (catalog) showCatalog();
+    if (status?.capabilities?.portable_backups === true) renderArchives(portableArchives);
+  });
   window.setInterval(() => {
     if (currentView === "overview" && !document.hidden && !pendingAction) refreshStatus();
   }, 20000);
+  message("#update-status", t("updates.checkPrompt"));
+  get("#workload-status").textContent = t("stack.checkingDocker");
+  message("#portable-access", t("portable.checkingAccess"));
   showView(false);
 })();

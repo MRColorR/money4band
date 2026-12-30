@@ -67,8 +67,8 @@ code { padding: .14rem .3rem; background: var(--pale-blue); border-radius: 3px; 
 .sidebar nav a:hover, .sidebar nav a[aria-current="page"] { color: #fff; background: #254966; }
 .sidebar-bottom { margin-top: auto; display: grid; gap: .25rem; justify-items: start; font-size: .9rem; }
 .sidebar-bottom a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem 0; }
-.theme-select { display: grid; gap: .3rem; font-weight: 600; }
-.theme-select select { width: auto; background: #254966; color: #fff; border-color: #9db8d1; }
+.theme-select, .language-select { display: grid; gap: .3rem; font-weight: 600; }
+.theme-select select, .language-select select { width: auto; min-height: 44px; background: #254966; color: #fff; border-color: #9db8d1; }
 button.link-button, button.link-button:hover { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: .17em; }
 main { width: min(100%, 1290px); padding: clamp(1.05rem, 4vw, 3rem); justify-self: center; overflow-wrap: anywhere; }
 main:focus-visible, h1:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }

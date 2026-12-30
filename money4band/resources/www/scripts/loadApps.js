@@ -1,4 +1,18 @@
 window.onload = () => {
+    // Legacy table script: use the dashboard i18n when a page loads it,
+    // otherwise fall back to the original English strings.
+    const fallback = {
+      "legacy.active": "[ACTIVE]",
+      "legacy.inactive": "[INACTIVE]",
+      "catalog.builtin": "builtin",
+      "nav.label": "Dashboard",
+      "legacy.inviteFriends": "Invite friends",
+      "legacy.website": "Website",
+      "legacy.code": "(code: {code})",
+    };
+    const t = window.m4bI18n?.t ?? ((key, params) =>
+      (fallback[key] || key).replace(/\{(\w+)\}/g,
+        (match, name) => params?.[name] ?? match));
     const validUrl = (...urls) => urls.find(
       url => typeof url === 'string' && /^https?:\/\//.test(url)
     ) || '';
@@ -16,8 +30,8 @@ window.onload = () => {
           categoryTitleCell.colSpan = 3;
           categoryTitleCell.style.fontWeight = 'bold';
           const statusBadge = isActive
-            ? '<span style="color:green">[ACTIVE]</span>'
-            : '<span style="color:red">[INACTIVE]</span>';
+            ? '<span style="color:green">' + t("legacy.active") + '</span>'
+            : '<span style="color:red">' + t("legacy.inactive") + '</span>';
           categoryTitleCell.innerHTML = `${categoryTitle} ${statusBadge}`;
           categoryHeader.appendChild(categoryTitleCell);
           tableBody.appendChild(categoryHeader);
@@ -29,7 +43,7 @@ window.onload = () => {
 
             const tdName = document.createElement('td');
             tdName.className = 'u-border-2 u-border-grey-10 u-border-no-left u-border-no-right u-table-cell';
-            tdName.textContent = `${app.name} [${app._source || 'builtin'}]`;
+            tdName.textContent = `${app.name} [${app._source || t('catalog.builtin')}]`;
             tdName.title = app.additional_details || '';
 
             const tdDashboard = document.createElement('td');
@@ -40,7 +54,7 @@ window.onload = () => {
             if (dashboardUrl) dashLink.href = dashboardUrl;
             dashLink.target = '_blank';
             dashLink.rel = 'nofollow';
-            dashLink.textContent = dashboardUrl ? 'Dashboard' : '-';
+            dashLink.textContent = dashboardUrl ? t('nav.label') : '-';
             tdDashboard.appendChild(dashLink);
 
             const tdInvite = document.createElement('td');
@@ -53,7 +67,7 @@ window.onload = () => {
             const websiteUrl = validUrl(referralUrl, app.app_details && app.app_details.official_url, app.dashboard);
             if (websiteUrl) inviteLink.href = websiteUrl;
             inviteLink.target = '_blank';
-            inviteLink.textContent = referralUrl ? 'Invite friends' : (websiteUrl ? 'Website' : '-');
+            inviteLink.textContent = referralUrl ? t('legacy.inviteFriends') : (websiteUrl ? t('legacy.website') : '-');
             tdInvite.appendChild(inviteLink);
             const selectedReferral = pickedUrl && Array.isArray(app.referrals)
               ? app.referrals.find(referral => referral.url === pickedUrl)
@@ -70,7 +84,7 @@ window.onload = () => {
             }
             if (code) {
               const codeLabel = document.createElement('span');
-              codeLabel.textContent = ` (code: ${code})`;
+              codeLabel.textContent = ' ' + t('legacy.code', { code });
               tdInvite.appendChild(codeLabel);
             }
 
