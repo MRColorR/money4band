@@ -30,7 +30,7 @@
 
 **Money4Band (M4B)** turns your unused internet bandwidth into passive income — best on an unmetered connection; check your ISP's terms first. One stack for the bandwidth-sharing apps that support Docker: set up once, manage them together. Each app runs in its own isolated Docker container, so your system stays clean and your setup is safer than installing each app natively; isolation does not hide your IP from the provider, that is how these apps work. Running several compatible apps side by side can earn more than a single app on its own; earnings vary by app, country and connection and are never guaranteed.
 
-**No telemetry.** Money4Band itself collects no usage data and has no analytics or tracking. It only connects out for what you ask it to do: update checks, IP checks, image pulls and the notifications you configure. The earning apps you enable are third-party services with their own privacy policies.
+**No telemetry.** Money4Band itself collects no usage data and has no analytics or tracking. It only connects out for what you ask it to do: update checks, IP checks, image pulls and the notifications you configure. The earning apps you enable are third-party services with their own privacy policies. The dashboard stores only your language and theme preferences in your browser's local storage on your device.
 
 Our maintainers and community review the built-in apps against their terms and payout history and re-check them regularly; see the [app directory](docs/APPS.md) for status and limits.
 

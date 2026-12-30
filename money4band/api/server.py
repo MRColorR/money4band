@@ -122,11 +122,21 @@ async def _security_headers(request: Request, call_next):
     - ``Referrer-Policy: no-referrer`` prevents credential leakage in Referer.
     - ``Cache-Control: no-store`` on ``/api/*`` keeps sensitive responses
       out of browser/proxy caches.
+    - ``Content-Security-Policy`` limits the dashboard to same-origin
+      resources (``'unsafe-inline'`` only for the anti-flash theme script
+      and inline styles).
     """
     response = await call_next(request)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("X-Frame-Options", "DENY")
     response.headers.setdefault("Referrer-Policy", "no-referrer")
+    response.headers.setdefault(
+        "Content-Security-Policy",
+        "default-src 'self'; script-src 'self' 'unsafe-inline'; "
+        "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+        "connect-src 'self'; object-src 'none'; base-uri 'self'; "
+        "form-action 'self'; frame-ancestors 'none'",
+    )
     if request.url.path.startswith("/api/"):
         response.headers["Cache-Control"] = "no-store"
     return response
