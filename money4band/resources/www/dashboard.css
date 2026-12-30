@@ -69,6 +69,12 @@ code { padding: .14rem .3rem; background: var(--pale-blue); border-radius: 3px; 
 .sidebar-bottom a { display: inline-flex; align-items: center; min-height: 44px; padding: .55rem 0; }
 .theme-select, .language-select { display: grid; gap: .3rem; font-weight: 600; }
 .theme-select select, .language-select select { width: auto; min-height: 44px; background: #254966; color: #fff; border-color: #9db8d1; }
+/* The longest language option must not exceed the desktop sidebar. */
+@media (min-width: 741px) {
+  .sidebar-bottom { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+  .theme-select, .language-select { min-width: 0; width: 100%; }
+  .theme-select select, .language-select select { width: 100%; max-width: 100%; min-width: 0; }
+}
 button.link-button, button.link-button:hover { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: .17em; }
 main { width: min(100%, 1290px); padding: clamp(1.05rem, 4vw, 3rem); justify-self: center; overflow-wrap: anywhere; }
 main:focus-visible, h1:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
@@ -77,6 +83,7 @@ main:focus-visible, h1:focus-visible { outline: 3px solid var(--focus); outline-
 
 .view-header, .panel-header, .update-panel { display: flex; align-items: center; justify-content: space-between; gap: .9rem; }
 .view-header { margin-bottom: 1.55rem; }
+.view-header > button { flex: 0 0 auto; max-width: 100%; }
 .actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin: 0 0 1.15rem; }
 .summary > div { background: var(--paper); border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.1rem; min-width: 0; }

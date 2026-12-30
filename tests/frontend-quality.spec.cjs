@@ -37,6 +37,30 @@ for (const locale of locales) {
             const box = await page.locator(id).boundingBox();
             expect(box.height).toBeGreaterThanOrEqual(44);
             expect(box.width).toBeGreaterThanOrEqual(44);
+            if (width >= 741) {
+              const bounds = await page.locator(id).evaluate(node => {
+                const sidebar = node.closest(".sidebar");
+                const outer = sidebar.getBoundingClientRect();
+                const padding = parseFloat(getComputedStyle(sidebar).paddingRight);
+                return { right: node.getBoundingClientRect().right, limit: outer.right - padding };
+              });
+              expect(bounds.right).toBeLessThanOrEqual(bounds.limit + 1);
+            }
+          }
+          if (locale === "de") {
+            // Hosted Linux revealed awkward mid-word German wrapping.
+            for (const selector of ['[data-i18n="overview.attention"]', '#refresh']) {
+              const intact = await page.locator(selector).evaluate(node => {
+                const text = node.firstChild;
+                return Array.from(text.textContent.matchAll(/\S+/g)).every(word => {
+                  const range = document.createRange();
+                  range.setStart(text, word.index);
+                  range.setEnd(text, word.index + word[0].length);
+                  return range.getClientRects().length === 1;
+                });
+              });
+              expect(intact, selector).toBe(true);
+            }
           }
           if (width === 320 || width === 1440) {
             const result = await new AxeBuilder({ page })
