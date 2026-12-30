@@ -317,6 +317,19 @@ class TestSecurityHeaders:
         assert resp.headers["X-Frame-Options"] == "DENY"
         assert resp.headers["Referrer-Policy"] == "no-referrer"
         assert resp.headers["Cache-Control"] == "no-store"
+        csp = resp.headers["Content-Security-Policy"]
+        assert "default-src 'self'" in csp
+        assert "frame-ancestors 'none'" in csp
+        # The CDN exception is scoped to /api/docs only.
+        assert "cdn.jsdelivr.net" not in csp
+
+    def test_api_docs_csp_allows_swagger_cdn(self, noauth_client: TestClient):
+        """Swagger UI loads from jsDelivr; its CSP must allow that origin."""
+        resp = noauth_client.get("/api/docs")
+        assert resp.status_code == 200
+        csp = resp.headers["Content-Security-Policy"]
+        assert "https://cdn.jsdelivr.net" in csp
+        assert "frame-ancestors 'none'" in csp
 
     def test_non_api_routes_skip_cache_control(self, noauth_client: TestClient):
         """Non-API routes still get security headers but not Cache-Control: no-store."""
