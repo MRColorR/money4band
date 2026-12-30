@@ -19,20 +19,23 @@ German and Simplified Chinese, in light and dark mode. Axe checks run at
 reports, including other findings, focus order and actual mobile devices;
 automated checks alone do not prove WCAG conformance.
 
-Initial screenshots are captured as CI artifacts for review. After
-reviewing them, generate approved versioned Linux baselines in the same CI
-browser and OS environment:
+The 30 versioned Linux reference images were reviewed from the
+[frontend report](https://github.com/MRColorR/money4band/actions/runs/52846846309)
+(artifact 18280981778, commit `088818c03e124cc323eb9a93d7f107907c0bcaac`).
+CI uses Ubuntu 24.04 and the locked Playwright Chromium version. It requires
+these references and runs with `--update-snapshots=none`, failing on visual
+differences beyond Playwright's screenshot comparison tolerance or missing
+references. Windows and macOS run functional, accessibility and screenshot
+capture checks, without comparing their OS-specific rasterization to Linux.
+
+To intentionally refresh the references, use the matching Linux environment:
 
 ```sh
 M4B_UPDATE_BASELINES=1 npm run test:frontend -- --update-snapshots
 ```
 
-After approval, set `M4B_REQUIRE_BASELINES=1` in the CI job to enforce
-that the approved baseline directory cannot be omitted or deleted.
-Commit only reviewed screenshots from
-`tests/frontend-quality.spec.cjs-snapshots/`. Once present, subsequent
-runs fail on visual diffs; never automatically approve or refresh
-baselines to silence a failing check.
+Review changes before committing to `tests/frontend-quality.spec.cjs-snapshots/`.
+Never approve or refresh baselines automatically to silence a failing check.
 
 ## Release gate
 

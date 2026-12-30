@@ -8,8 +8,14 @@ const widths = [320, 375, 768, 1024, 1440];
 const locales = ["en", "de", "zh-Hans"];
 const themes = ["light", "dark"];
 const baselineDir = path.join(__dirname, "frontend-quality.spec.cjs-snapshots");
-const compare = fs.existsSync(baselineDir) || process.env.M4B_UPDATE_BASELINES === "1";
-if (process.env.M4B_REQUIRE_BASELINES === "1" && !compare) {
+const isLinux = process.platform === "linux";
+const updating = process.env.M4B_UPDATE_BASELINES === "1";
+const required = process.env.M4B_REQUIRE_BASELINES === "1";
+const compare = isLinux && (fs.existsSync(baselineDir) || updating);
+if (updating && (!isLinux || required)) {
+  throw new Error("Update visual baselines only on Linux, outside the required CI gate.");
+}
+if (required && !compare) {
   throw new Error("Approved visual baselines are required but missing.");
 }
 
