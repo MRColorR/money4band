@@ -38,13 +38,13 @@ Our maintainers and community review the built-in apps against their terms and p
 
 ### ✨ Key Features
 
-- **🧊 Multiplatform and lightweight Docker stack.** Run the apps you select on Windows, macOS, or Linux and set CPU and memory limits per app. Choose the [release asset for your OS and CPU](docs/getting-started.md#option-a---download-the-binary-recommended).
+- **🧊 Multiplatform Docker stack with per-app resource caps.** Run the apps you select on Windows, macOS, or Linux and set CPU and memory limits per app; default memory-cap floors are 80–288 MB per app depending on tier and scale up with host RAM and the selected resource profile. Choose the [release asset for your OS and CPU](docs/getting-started.md#option-a---download-the-binary-recommended).
 - **🔄 Optional automatic updates.** Enable Watchtower to keep eligible app images up to date. Check for Money4Band updates through **System Info** or `m4b update`.
 - **📊 Web dashboard.** Check live container status, manage the stack, and find provider links from your browser. Providers show earnings and payouts in their own dashboards.
 - **🌍 Multi-proxy support.** Start with your own connection or create separate instances from a proxy list for apps that permit proxies. Check your connection with `m4b ip`.
 - **🔒 Safer than installing each app directly.** Each app runs in an isolated Docker container, keeping its dependencies separate and reducing exposure of your host system.
 - **🚀 Guided setup and automation.** Pick your apps and enter your credentials. Money4Band generates the Compose configuration, and you can automate app and stack management through the [CLI](docs/cli-reference.md) or [REST API](docs/dashboard-api.md).
-- **🛟 Backups and notifications.** Money4Band encrypts saved app credentials, provides backup and restore commands, and can send stack notifications to Discord or Telegram.
+- **🛟 Encrypted config, backups and notifications.** The whole `user-config.json` — app credentials included — is encrypted at rest with Fernet (AES-128-CBC + HMAC-SHA256) using a locally generated `master.key` kept owner-only (`0o600`) with no passphrase, so whoever holds both files can decrypt it; credentials are still passed to the app containers that need them, and the generated `.env` is wiped after a successful start. See [Security](docs/security.md). Money4Band also provides backup and restore commands and can send stack notifications to Discord or Telegram.
 
 ![The Money4Band interactive menu opens the browser dashboard, which shows four example containers running in dark mode.](docs/dashboard-demo.gif)
 
