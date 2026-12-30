@@ -2,8 +2,8 @@
 """Cross-platform launcher for Money4Band (Windows, macOS, Linux).
 
 Sets up dependencies and starts the app, so a fresh checkout runs with a
-single command. Prefers `uv` (fast, modern); falls back to a stdlib venv
-plus pip when uv is not installed. Requires Python 3.10+ and Docker.
+single command. Uses the locked uv environment; bootstraps uv in a private
+virtual environment if it is not installed. Requires Python 3.10+ and Docker.
 
 Usage:
     python run.py [args...]      # any args are forwarded to the m4b CLI
@@ -24,6 +24,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 MIN_PY = (3, 10)
+BOOTSTRAP_UV = "uv==0.13.5"
 
 
 def _die(msg: str, code: int = 1) -> None:
@@ -45,28 +46,41 @@ def main() -> int:
     os.chdir(ROOT)
     args = sys.argv[1:]
 
-    # Preferred path: uv manages the environment and run.
-    if shutil.which("uv"):
-        print("[run] uv detected -> using locked runtime dependencies")
-        return _run(["uv", "run", "--locked", "--no-dev", "python", "main.py", *args])
+    uv = shutil.which("uv")
+    if uv is None:
+        uv = _bootstrap_uv()
+    return _run([uv, "run", "--locked", "--no-dev", "python", "main.py", *args])
 
-    # Fallback: stdlib venv + pip with the current interpreter.
-    print("[run] uv not found -> using venv + pip")
-    venv = ROOT / ".venv"
+
+def _bootstrap_uv() -> str:
+    # Keep the tool outside the project environment: uv sync owns .venv and
+    # must not remove its own executable while synchronising dependencies.
+    venv = ROOT / ".venv-uv"
     bindir = venv / ("Scripts" if os.name == "nt" else "bin")
     py = bindir / ("python.exe" if os.name == "nt" else "python")
-
-    if not py.exists():
-        print("[run] creating virtual environment (.venv)")
-        if _run([sys.executable, "-m", "venv", str(venv)]) != 0:
-            _die("failed to create virtual environment")
-
-    if _run([str(py), "-m", "pip", "install", "--upgrade", "pip"]) != 0:
-        _die("failed to upgrade pip")
-    if _run([str(py), "-m", "pip", "install", "-r", "requirements.txt"]) != 0:
-        _die("failed to install requirements")
-
-    return _run([str(py), "main.py", *args])
+    uv = bindir / ("uv.exe" if os.name == "nt" else "uv")
+    if not uv.is_file():
+        print("[run] installing uv in a private virtual environment")
+        if not py.is_file() and _run([sys.executable, "-m", "venv", str(venv)]) != 0:
+            _die("failed to create uv tool environment")
+        if (
+            _run(
+                [
+                    str(py),
+                    "-m",
+                    "pip",
+                    "install",
+                    "--disable-pip-version-check",
+                    BOOTSTRAP_UV,
+                ]
+            )
+            != 0
+            or not uv.is_file()
+        ):
+            _die(
+                "failed to install uv; install it manually from https://docs.astral.sh/uv/"
+            )
+    return str(uv)
 
 
 if __name__ == "__main__":

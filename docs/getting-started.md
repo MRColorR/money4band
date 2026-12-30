@@ -138,8 +138,21 @@ cd money4band
 python run.py
 ```
 
-The launcher uses `uv` if available or creates a local virtual environment
-with pip. Use `python3` if your system exposes Python under that name.
+The launcher uses `uv` if available. Otherwise, on the first run it installs uv
+in a private local `.venv-uv` directory (internet access is required); later runs
+reuse that tool. Both paths use the same `uv.lock` to manage runtime packages
+in `.venv`. Use `python3` if your system exposes Python under that name.
+
+For an explicit pip-based installation, generate fresh, locked requirements
+locally with uv on your PATH and install them in your own virtual environment:
+
+```bash
+python scripts/sync_requirements.py
+python -m pip install -r requirements.txt
+```
+
+The generated requirements files are not tracked; `uv.lock` is the single
+source of truth for dependencies.
 
 ## Upgrade an existing installation
 

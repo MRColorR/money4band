@@ -10,12 +10,11 @@ docker-compose.yaml
 .env
 .env.meta
 *.txt
-!requirements.txt
-!requirements-dev.txt
 *.log
 *.bak
 venv*
 .venv
+.venv-uv/
 tmp/*
 tmp.py
 *.old

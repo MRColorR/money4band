@@ -32,6 +32,32 @@ def test_release_test_job_verifies_version():
     )
 
 
+def test_dependency_gate_uses_lock_and_audits_fresh_exports():
+    pr = yaml.safe_load(
+        (_ROOT / ".github/workflows/pr-checks.yml").read_text(encoding="utf-8")
+    )
+    release = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
+    lint_commands = [step.get("run", "") for step in pr["jobs"]["lint"]["steps"]]
+    release_commands = [
+        step.get("run", "") for step in release["jobs"]["test"]["steps"]
+    ]
+    assert "uv lock --check" in lint_commands
+    assert "uv lock --check" in release_commands
+    assert not any(
+        "sync_requirements.py --check" in cmd
+        for cmd in lint_commands + release_commands
+    )
+    export_index = release_commands.index(
+        "uv run --locked python scripts/sync_requirements.py"
+    )
+    audit_index = next(
+        i
+        for i, cmd in enumerate(release_commands)
+        if "pip-audit" in cmd and "-r requirements.txt" in cmd
+    )
+    assert export_index < audit_index
+
+
 def test_release_linux_assets_use_the_debian_12_builder():
     workflow = yaml.safe_load(_WORKFLOW.read_text(encoding="utf-8"))
     build = workflow["jobs"]["build"]
