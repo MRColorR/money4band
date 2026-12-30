@@ -60,7 +60,7 @@ code { padding: .14rem .3rem; background: var(--pale-blue); border-radius: 3px; 
 .sidebar { background: var(--nav); color: #fff; display: flex; flex-direction: column; padding: 1.4rem 1rem; gap: 2.3rem; }
 .sidebar a, .sidebar button { color: #e9f3fb; }
 .sidebar :focus-visible { outline-color: #a7d6ff; }
-.brand { display: flex; align-items: center; gap: .65rem; color: #fff; text-decoration: none; font-weight: 750; font-size: 1.15rem; }
+.brand { display: flex; align-items: center; min-height: 44px; gap: .65rem; color: #fff; text-decoration: none; font-weight: 750; font-size: 1.15rem; }
 .brand img { object-fit: contain; border-radius: 7px; background: #fff; }
 .sidebar nav { display: grid; gap: .35rem; }
 .sidebar nav a { min-height: 44px; display: flex; align-items: center; padding: .6rem .8rem; border-radius: 8px; text-decoration: none; font-weight: 620; }
@@ -72,7 +72,7 @@ code { padding: .14rem .3rem; background: var(--pale-blue); border-radius: 3px; 
 button.link-button, button.link-button:hover { border: 0; padding: 0; background: none; text-decoration: underline; text-underline-offset: .17em; }
 main { width: min(100%, 1290px); padding: clamp(1.05rem, 4vw, 3rem); justify-self: center; overflow-wrap: anywhere; }
 main:focus-visible, h1:focus-visible { outline: 3px solid var(--focus); outline-offset: 3px; }
-.skip-link { position: absolute; top: .6rem; left: .6rem; z-index: 4; background: var(--paper); padding: .45rem .8rem; transform: translateY(-180%); }
+.skip-link { position: absolute; top: .6rem; left: .6rem; z-index: 4; display: inline-flex; align-items: center; min-height: 44px; background: var(--paper); padding: .45rem .8rem; transform: translateY(-180%); }
 .skip-link:focus { transform: none; }
 
 .view-header, .panel-header, .update-panel { display: flex; align-items: center; justify-content: space-between; gap: .9rem; }
@@ -123,6 +123,13 @@ dialog .actions { justify-content: flex-end; }
 }
 
 @media (max-width: 490px) {
+  /* Brand + the two preference selectors cannot share one row at 320px:
+     stack them full-width so nothing overflows horizontally. */
+  .sidebar { grid-template-columns: minmax(0, 1fr); }
+  .sidebar-bottom { grid-row: 3; grid-column: 1 / -1; justify-items: stretch; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .5rem; }
+  .theme-select select, .language-select select { width: 100%; max-width: 100%; }
+  .sidebar-bottom a { grid-column: 1 / -1; }
+  .sidebar-bottom .link-button { justify-self: start; }
   .brand { gap: .45rem; font-size: 1rem; }
   .brand img { width: 32px; height: 32px; }
   .sidebar-bottom a { font-size: .82rem; }
