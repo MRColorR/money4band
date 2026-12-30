@@ -56,7 +56,7 @@
         "status": "active",
         "device_limits": {
             "max_devices_per_account": "undocumented",
-            "max_devices_per_ip": "undocumented",
+            "max_devices_per_ip": 1,
             "max_ips_per_account": "undocumented",
             "notes": "Use distinct public IPs for multiple devices."
         },
@@ -91,7 +91,7 @@
         },
         "earnings": {
             "model": "per-GB",
-            "min_payout": "$5",
+            "min_payout": "$5 (3% cashout fee; PayPal may charge additional fees)",
             "payout_methods": [
                 "PayPal"
             ],
@@ -108,7 +108,7 @@
             "https://packetstream.io/terms-of-service/",
             "https://packetstream.io/pricing/"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {

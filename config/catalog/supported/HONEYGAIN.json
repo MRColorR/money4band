@@ -77,7 +77,7 @@
             "mobile": true,
             "adjacent_ips_accepted": false,
             "adjacent_ips_max": 1,
-            "ipv6": "partial",
+            "ipv6": false,
             "geo_restrictions": "none known",
             "quality_notes": "Direct eligible mobile use differs from tethering. Honeygain prohibits mobile hotspots, VPNs and proxies used to change the app IP."
         },
@@ -104,6 +104,7 @@
         },
         "confidence": "high",
         "sources": [
+            "https://support.honeygain.com/hc/en-us/articles/30688414187036-Error-Whoops-There-seems-to-be-a-problem-with-your-network-connection",
             "https://support.honeygain.com/hc/en-us/articles/30688365428636-How-to-request-a-payout",
             "https://support.honeygain.com/hc/en-us/articles/30688558061084-What-are-credits-JumpTask",
             "https://support.honeygain.com/hc/en-us/articles/30688479267868-How-to-run-Honeygain-on-Docker",
@@ -112,7 +113,7 @@
             "https://support.honeygain.com/hc/en-us/articles/30688374419228-What-are-the-payout-methods",
             "https://support.honeygain.com/hc/en-us/articles/30688524338332-How-can-I-ensure-that-my-account-will-not-be-suspended"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {

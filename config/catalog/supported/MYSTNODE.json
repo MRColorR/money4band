@@ -91,7 +91,7 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2026-11",
+            "last_update": "2026-12",
             "platforms": [
                 "linux/amd64",
                 "linux/arm64",
@@ -99,7 +99,7 @@
             ]
         },
         "earnings": {
-            "model": "per-GB + per-session (MYST token)",
+            "model": "per-GB + per-session (MYST token) + optional Rewards System points converted monthly; official range ~$0.04-0.30/GB (market-dependent), 20% settlement fee",
             "min_payout": "5 MYST for automatic settlement; manual settlement available",
             "payout_methods": [
                 "MYST (Polygon)"
@@ -120,7 +120,7 @@
             "https://help.mystnodes.com/en/articles/8004202-manual-and-auto-settlements",
             "https://help.mystnodes.com/en/articles/8005144-where-do-i-check-and-withdraw-my-earnings"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {

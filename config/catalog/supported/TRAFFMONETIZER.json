@@ -77,9 +77,11 @@
         "docker": {
             "image_official": true,
             "image_maintained": true,
-            "last_update": "2026-11",
+            "last_update": "2026-12",
             "platforms": [
-                "linux/amd64"
+                "linux/amd64",
+                "linux/arm64",
+                "linux/arm/v7"
             ]
         },
         "earnings": {
@@ -98,6 +100,9 @@
             "https://traffmonetizer.io/terms-of-service/",
             "https://hub.docker.com/r/traffmonetizer/cli_v2",
             "https://hub.docker.com/r/traffmonetizer/cli_v2/tags"
+        ],
+        "warnings": [
+            "ARM images use separate tags (arm64v8, arm32v7); Money4Band selects a compatible tag automatically. Docker docs promote VPS/multi-IP use, conflicting with residential-only ToS; ToS re-verification pending."
         ],
         "last_verified": "2026-12-05"
     },

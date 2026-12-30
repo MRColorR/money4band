@@ -72,7 +72,7 @@
             "adjacent_ips_accepted": true,
             "adjacent_ips_max": "undocumented",
             "ipv6": "undocumented",
-            "geo_restrictions": "none known",
+            "geo_restrictions": "Comprehensively sanctioned/embargoed countries excluded",
             "quality_notes": "Network monitoring tasks depend on location and latency."
         },
         "docker": {
@@ -81,16 +81,14 @@
             "last_update": "2026-10",
             "platforms": [
                 "linux/amd64",
-                "linux/arm64",
-                "linux/arm/v7",
-                "linux/arm/v6"
+                "linux/arm64"
             ]
         },
         "earnings": {
-            "model": "task-based (network monitoring)",
+            "model": "Measurement jobs plus optional bandwidth-sharing traffic",
             "min_payout": "More than $0.05",
             "payout_methods": [
-                "SOL"
+                "SOL (other payout currencies may be available in account)"
             ],
             "avg_monthly_residential_usd": "unknown",
             "avg_monthly_datacenter_usd": "unknown"
@@ -104,7 +102,7 @@
             "https://bitping.com/help/nodes/how-earnings-work",
             "https://bitping.com/blog/bitpings-solana-transition/"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {

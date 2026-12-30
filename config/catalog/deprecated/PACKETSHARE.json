@@ -51,7 +51,7 @@
         "status": "deprecated",
         "device_limits": {
             "max_devices_per_account": "undocumented",
-            "max_devices_per_ip": "undocumented",
+            "max_devices_per_ip": 1,
             "max_ips_per_account": "undocumented"
         },
         "ip_policy": {
@@ -68,7 +68,7 @@
         },
         "docker": {
             "image_official": true,
-            "image_maintained": "undocumented",
+            "image_maintained": false,
             "last_update": "2025-06",
             "platforms": [
                 "linux/arm64/v8",
@@ -88,14 +88,15 @@
         },
         "warnings": [
             "No linux/amd64 image available.",
-            "IP policy and payout terms are undocumented."
+            "IP policy and payout terms are undocumented.",
+            "packetshare.io no longer appears to be official; do not link for signup or downloads."
         ],
         "confidence": "low",
         "sources": [
             "https://essay.utwente.nl/fileshare/file/108490/thesis-1.pdf",
             "https://hub.docker.com/r/packetshare/packetshare"
         ],
-        "last_verified": "2026-12-05"
+        "last_verified": "2026-12-27"
     },
     "referrals": [],
     "user_config_template": {

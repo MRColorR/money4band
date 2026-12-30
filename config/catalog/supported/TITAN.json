@@ -58,7 +58,7 @@
         "ip_policy": {
             "residential": true,
             "datacenter": "undocumented",
-            "vps": "undocumented",
+            "vps": true,
             "vpn": "undocumented",
             "proxy": "undocumented",
             "proxy_source": "https://titannet.gitbook.io/titan-network-en/resource-network-test/operate-nodes/l2-edge-node/installation-and-earnings/operation-on-docker",
@@ -72,15 +72,15 @@
             "quality_notes": "Edge compute network."
         },
         "docker": {
-            "image_official": true,
-            "image_maintained": "undocumented",
+            "image_official": "undocumented",
+            "image_maintained": false,
             "last_update": "2024-08",
             "platforms": [
                 "linux/amd64"
             ]
         },
         "earnings": {
-            "model": "Legacy Cassini L2 testnet: uptime, storage and bandwidth",
+            "model": "Galileo testnet edge node: uptime, bandwidth and tasks",
             "min_payout": "undocumented",
             "payout_methods": [
                 "undocumented"
@@ -95,7 +95,10 @@
             "https://hub.docker.com/r/nezha123/titan-edge/tags",
             "https://titannet.gitbook.io/titan-network-en/resource-network-test/operate-nodes/l2-edge-node/reward-rules"
         ],
-        "last_verified": "2026-12-05"
+        "warnings": [
+            "Official docs still describe Galileo testnet, no mainnet launch found. Docker image nezha123/titan-edge is legacy (last push 2024-08) and not a verified Titan org image; current Galileo Linux install is native, not Docker."
+        ],
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {

@@ -64,7 +64,7 @@
         },
         "docker": {
             "image_official": true,
-            "image_maintained": true,
+            "image_maintained": "undocumented",
             "last_update": "2026-09",
             "platforms": [
                 "linux/amd64",
@@ -89,7 +89,10 @@
             "https://repocket.com/payment-and-rewards-policy",
             "https://repocket.com/"
         ],
-        "last_verified": "2026-12-05"
+        "warnings": [
+            "Official announcement 2026-12: individual bandwidth sharing has ended, no new users; SDK and selected Docker partners still supported."
+        ],
+        "last_verified": "2026-12-27"
     },
     "referrals": [
         {
