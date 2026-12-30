@@ -28,16 +28,18 @@
 
 ## 🔍 Overview
 
-**Money4Band (M4B)** turns your unused internet bandwidth into passive income. That bandwidth is there anyway whether you're using it or not. Why not put it to work? One command. All the bandwidth-sharing apps. Each one runs in its own isolated Docker container, so your system stays clean, your setup is safer than installing each app natively, and you earn more than any single app could deliver alone.
+**Money4Band (M4B)** turns your unused internet bandwidth into passive income — best on an unmetered connection; check your ISP's terms first. One stack for the bandwidth-sharing apps that support Docker: set up once, manage them together. Each app runs in its own isolated Docker container, so your system stays clean and your setup is safer than installing each app natively; isolation does not hide your IP from the provider, that is how these apps work. Running several compatible apps side by side can earn more than a single app on its own; earnings vary by app, country and connection and are never guaranteed.
 
-Our maintainers and community **research** every app, **verify** its background, **track** payout history, and **monitor** real-world behavior over time. You don't have to figure out which apps are legit and which are a waste of time.
+**No telemetry.** Money4Band itself collects no usage data and has no analytics or tracking. It only connects out for what you ask it to do: update checks, IP checks, image pulls and the notifications you configure. The earning apps you enable are third-party services with their own privacy policies.
+
+Our maintainers and community review the built-in apps against their terms and payout history and re-check them regularly; see the [app directory](docs/APPS.md) for status and limits.
 
 <a name="key-features"></a>
 
 ### ✨ Key Features
 
 - **🧊 Multiplatform and lightweight Docker stack.** Run the apps you select on Windows, macOS, or Linux and set CPU and memory limits per app. Choose the [release asset for your OS and CPU](docs/getting-started.md#option-a---download-the-binary-recommended).
-- **🔄 Automatic app updates.** Optionally enable Watchtower to keep eligible app images up to date. Check for Money4Band updates through **System Info** or `m4b update`.
+- **🔄 Optional automatic updates.** Enable Watchtower to keep eligible app images up to date. Check for Money4Band updates through **System Info** or `m4b update`.
 - **📊 Web dashboard.** Check live container status, manage the stack, and find provider links from your browser. Providers show earnings and payouts in their own dashboards.
 - **🌍 Multi-proxy support.** Start with your own connection or create separate instances from a proxy list for apps that permit proxies. Check your connection with `m4b ip`.
 - **🔒 Safer than installing each app directly.** Each app runs in an isolated Docker container, keeping its dependencies separate and reducing exposure of your host system.
