@@ -158,7 +158,21 @@ def _collect_apps(app_config: dict[str, Any]) -> list[dict[str, Any]]:
         order = _CATEGORY_ORDER.get(cat, 99)
         for entry in get_category_entries(app_config, cat):
             details = entry.get("app_details", {})
-            primary_link = quote(primary_app_link(entry), safe=":/?#[]@!$&'*+,;=%")
+            raw_link = primary_app_link(entry)
+            primary_link = quote(raw_link, safe=":/?#[]@!$&'*+,;=%")
+            referrals = entry.get("referrals") or []
+            first_referral = (
+                referrals[0]
+                if isinstance(referrals, list)
+                and referrals
+                and isinstance(referrals[0], dict)
+                else {}
+            )
+            is_referral = bool(
+                raw_link
+                and raw_link == first_referral.get("url")
+                and raw_link != details.get("official_url")
+            )
             source = entry.get("_source", "core")
             apps.append(
                 {
@@ -172,6 +186,7 @@ def _collect_apps(app_config: dict[str, Any]) -> list[dict[str, Any]]:
                     .replace("]", r"\]")
                     .replace("\n", " "),
                     "link": primary_link,
+                    "referral": is_referral,
                     "status": _effective_status(cat, details),
                     "source": source,
                     "indicator": _row_indicator(source, cat),
@@ -186,8 +201,12 @@ def _collect_apps(app_config: dict[str, Any]) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------------------
 
 
-def _format_app_name(name: str, link: str, code: str | None = None) -> str:
+def _format_app_name(
+    name: str, link: str, code: str | None = None, *, referral: bool = False
+) -> str:
     label = f"[**{name}**]({link})" if link else f"**{name}**"
+    if referral:
+        label += " (referral link)"
     if code:
         escaped = code.replace("|", r"\|").replace("`", "&#96;").replace("\n", " ")
         label += f" (code: `{escaped}`)"
@@ -209,7 +228,10 @@ def generate_readme_table(app_config: dict[str, Any]) -> str:
 
     for app in apps:
         app_cell = _format_app_name(
-            app["name"], app["link"], app_referral_code(app["entry"])
+            app["name"],
+            app["link"],
+            app_referral_code(app["entry"]),
+            referral=app["referral"],
         )
         how_to_run = availability.get(app["indicator"], "See app directory")
         lines.append(f"| {app_cell} | {how_to_run} |")
@@ -237,7 +259,9 @@ def generate_apps_md_table(app_config: dict[str, Any]) -> str:
         earnings = details.get("earnings", {})
         limits = details.get("device_limits", {})
         link = app["link"]
-        app_cell = _format_app_name(app["name"], link, app_referral_code(app["entry"]))
+        app_cell = _format_app_name(
+            app["name"], link, app_referral_code(app["entry"]), referral=app["referral"]
+        )
 
         status_emoji = _STATUS_EMOJI.get(app["status"], "-")
         resi = _bool_md(ip.get("residential"))

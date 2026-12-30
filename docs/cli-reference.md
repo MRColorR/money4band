@@ -408,7 +408,8 @@ existing app state or named volumes. Use a separate Docker host for a move
 where the source volumes still exist. On each host, use distinct Compose
 project names for installations whose volumes you retain, even after
 removing their containers. The archive contains credentials and their
-encryption key, so keep it private.
+encryption key, so keep it private in encrypted storage. The ZIP is not
+encrypted as an archive. See [portable backup security](security.md#portable-backup-security).
 
 ---
 

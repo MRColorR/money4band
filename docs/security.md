@@ -18,8 +18,11 @@ All sensitive data in `user-config.json` is encrypted at rest using **Fernet** (
 
 ### Key Management
 
-- The master key **never** leaves your machine.
-- It is **never** included in backups or Docker volumes.
+- The master key stays on your machine during normal operation and is not included
+  in ordinary configuration backups or Docker volumes.
+- An explicitly created portable backup is different: it includes the master key
+  and credentials so another installation can restore them. See [Portable backup
+  security](#portable-backup-security).
 - File permissions are set to owner-only read/write.
 - If you lose the key, you must re-enter your credentials through **Setup Apps**.
 
@@ -65,6 +68,17 @@ This checks:
 - If your config is encrypted when backed up, the backup file is also encrypted.
 - Restoration requires the same master key that was used to encrypt.
 
+### Portable backup security
+
+[Portable backups](dashboard-api.md#portable-backups-and-rollback) are ZIP
+archives containing settings, the master key, and managed app data. They are
+not encrypted as archives; POSIX owner-only permissions (where supported)
+do not encrypt their contents. An encrypted configuration and its key in the
+same archive can be used to recover credentials. Create these archives only
+when needed, store them in an independently encrypted location, and do not
+upload or share them with untrusted services. Keep the source installation
+until the restored installation has been verified.
+
 ## REST API Hardening (v5.0)
 
 The bundled FastAPI dashboard ships with the following baseline applied
@@ -75,6 +89,7 @@ to every response:
 | `X-Content-Type-Options` | `nosniff` | every response |
 | `X-Frame-Options` | `DENY` | every response (anti-clickjacking) |
 | `Referrer-Policy` | `no-referrer` | every response |
+| `Content-Security-Policy` | Same-origin resource policy | every response |
 | `Cache-Control` | `no-store` | `/api/*` only - keeps sensitive bodies out of browser/proxy caches |
 
 Auth middleware enforces:

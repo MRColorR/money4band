@@ -65,7 +65,7 @@
       const updateCheckUnavailable = path === "/api/update/check" && response.status === 503;
       if (operationConflict || portableError || updateCheckUnavailable) {
         const payload = await response.json().catch(() => ({}));
-        if (typeof payload.detail === "string") error.message = payload.detail;
+        if (typeof payload.detail === "string") error.message = window.m4bI18n?.apiDetail(payload.detail) ?? payload.detail;
       }
       throw error;
     }

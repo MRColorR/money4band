@@ -5,7 +5,7 @@ build-backend = "hatchling.build"
 [project]
 
 name = "money4band"
-description = "Multi-app Docker orchestrator for passive income apps"
+description = "Lightweight, local Docker orchestrator for passive income apps"
 version = "5.2.1"
 authors = [
     { name = "MRColorR" }

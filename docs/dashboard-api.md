@@ -154,7 +154,9 @@ Before setup, an exposed dashboard uses a temporary API key. Run
 `m4b dashboard show-key` on the host if you need to retrieve it.
 Restart the dashboard afterwards to load the restored settings and API key.
 Review the setup and regenerate files before starting the stack. The archive
-includes credentials, their key, and managed Docker volume data. Keep it private.
+includes credentials, their key, and managed Docker volume data. The ZIP is not
+encrypted as an archive; keep it private in encrypted storage. See
+[portable backup security](security.md#portable-backup-security).
 The ordinary config backup endpoints are unchanged.
 
 An exposed dashboard requires its API key or a signed-in browser session for

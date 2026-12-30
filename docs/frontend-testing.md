@@ -1,0 +1,45 @@
+# Dashboard frontend checks
+
+The dashboard is local-only by default and deliberately remains noindex.
+The browser suite uses deterministic mock API responses, not a live Docker
+installation or provider account. It checks user journeys, locale detection,
+theme persistence, responsive layout and accessibility.
+
+```sh
+npm ci --ignore-scripts
+npx playwright install chromium
+npm run test:browser
+npm run test:frontend
+```
+
+The quality matrix captures 320, 375, 768, 1024 and 1440 px in English,
+German and Simplified Chinese, in light and dark mode. Axe checks run at
+320 and 1440 px on the overview and the setup journey at 320 px
+(serious/critical issues fail the job). Review the full
+reports, including other findings, focus order and actual mobile devices;
+automated checks alone do not prove WCAG conformance.
+
+Initial screenshots are captured as CI artifacts for review. After
+reviewing them, generate approved versioned Linux baselines in the same CI
+browser and OS environment:
+
+```sh
+M4B_UPDATE_BASELINES=1 npm run test:frontend -- --update-snapshots
+```
+
+After approval, set `M4B_REQUIRE_BASELINES=1` in the CI job to enforce
+that the approved baseline directory cannot be omitted or deleted.
+Commit only reviewed screenshots from
+`tests/frontend-quality.spec.cjs-snapshots/`. Once present, subsequent
+runs fail on visual diffs; never automatically approve or refresh
+baselines to silence a failing check.
+
+## Release gate
+
+Before a new stable release, verify the exact candidate commit through PR
+checks and the existing packaged build workflow, including fresh-install
+and encrypted-config upgrade smoke tests on every shipped operating system
+and architecture. Use a disposable fixture, not a live stack. Verify the
+release checksums and the maintainer's signed commit/tag and artifact-signing
+policy where applicable. A green local frontend test is not a release gate;
+review the CI screenshot references and approve the release separately.

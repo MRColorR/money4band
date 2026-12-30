@@ -1,6 +1,16 @@
 // Money4Band dashboard strings: pt-BR. Keys must match locales/en.js;
 // missing keys fall back to English (see scripts/i18n.js).
 (window.m4bLocales = window.m4bLocales || {})["pt-BR"] = {
+  "api.stopStack": "Pare a pilha M4B antes de continuar.",
+  "api.removeContainers": "Remova os contêineres existentes antes de restaurar.",
+  "api.freshInstallation": "A restauração requer uma instalação nova sem dados salvos.",
+  "api.runSetup": "Conclua a configuração antes de criar um arquivo.",
+  "api.volumeConflict": "Um volume do arquivo entra em conflito com o estado do Docker nesta máquina.",
+  "api.archiveEmpty": "O arquivo portátil está vazio.",
+  "api.invalidSetup": "Solicitação de configuração inválida.",
+  "api.invalidImport": "Solicitação de importação inválida.",
+  "api.noUpdate": "Nenhuma atualização disponível",
+  "api.checkStorage": "Verifique se o Docker e o armazenamento local estão disponíveis.",
   "access.local": "O acesso ao painel é apenas local.",
   "access.network": "O acesso ao painel pela rede está ativado. O acesso remoto requer uma chave de API.",
   "action.completed": "Ação da pilha concluída.",

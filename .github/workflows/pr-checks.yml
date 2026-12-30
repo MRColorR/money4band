@@ -88,3 +88,28 @@ jobs:
         with:
           python-version: "3.13"
       - run: uv tool run bandit -r money4band/ main.py -c pyproject.toml --severity-level medium
+
+  frontend:
+    name: Frontend browser and accessibility
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:browser
+      - run: npm run test:frontend -- --update-snapshots=none
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        if: always()
+        with:
+          name: frontend-report
+          retention-days: 7
+          path: |
+            playwright-report/
+            test-results/
+          if-no-files-found: error

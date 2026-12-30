@@ -1,0 +1,12 @@
+{
+  "name": "money4band-browser-tests",
+  "private": true,
+  "scripts": {
+    "test:browser": "node tests/browser_dashboard_flows.cjs",
+    "test:frontend": "playwright test tests/frontend-quality.spec.cjs"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "4.14.1",
+    "@playwright/test": "1.66.1"
+  }
+}

@@ -1,6 +1,16 @@
 // Money4Band dashboard strings: zh-Hans. Keys must match locales/en.js;
 // missing keys fall back to English (see scripts/i18n.js).
 (window.m4bLocales = window.m4bLocales || {})["zh-Hans"] = {
+  "api.stopStack": "请先停止 M4B 应用栈，然后继续。",
+  "api.removeContainers": "请在还原之前移除现有容器。",
+  "api.freshInstallation": "还原必须使用没有已保存数据的全新安装。",
+  "api.runSetup": "请先完成设置，再创建归档。",
+  "api.volumeConflict": "归档中的一个卷与本机 Docker 状态冲突。",
+  "api.archiveEmpty": "便携归档为空。",
+  "api.invalidSetup": "设置请求无效。",
+  "api.invalidImport": "导入请求无效。",
+  "api.noUpdate": "没有可用更新",
+  "api.checkStorage": "请检查 Docker 和本地存储是否可用。",
   "access.local": "控制面板仅限本地访问。",
   "access.network": "已启用控制面板的网络访问。远程访问需要 API 密钥。",
   "action.completed": "堆栈操作已完成。",

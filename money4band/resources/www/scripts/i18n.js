@@ -56,6 +56,26 @@
       params[name] === undefined ? match : String(params[name]));
   }
 
+  // API detail strings are intentionally stable and remain English for API clients.
+  // Localise only exact known messages; never interpret server data as markup.
+  function apiDetail(detail) {
+    if (typeof detail !== "string") return t("common.requestFailed");
+    const messages = new Map([
+      ["Stop the M4B stack before continuing.", "api.stopStack"],
+      ["Remove the existing stack containers before restoring.", "api.removeContainers"],
+      ["Restore requires a fresh installation without saved state.", "api.freshInstallation"],
+      ["Run setup before creating an archive.", "api.runSetup"],
+      ["An archive volume conflicts with Docker state on this machine.", "api.volumeConflict"],
+      ["The portable archive is empty.", "api.archiveEmpty"],
+      ["Invalid setup request.", "api.invalidSetup"],
+      ["Invalid import request.", "api.invalidImport"],
+      ["No update available", "api.noUpdate"],
+      ["Check that Docker and local storage are available.", "api.checkStorage"],
+    ]);
+    const key = messages.get(detail);
+    return key ? t(key) : detail;
+  }
+
   function apply() {
     document.documentElement.lang = language;
     for (const node of document.querySelectorAll("[data-i18n]")) {
@@ -98,6 +118,7 @@
 
   window.m4bI18n = {
     t,
+    apiDetail,
     setLanguage,
     supported: [...supported],
     get language() { return language; },

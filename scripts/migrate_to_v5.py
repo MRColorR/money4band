@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Migrate Money4Band v4.x configuration to v5.0 encrypted format.
+"""Retired v4.x developer migration: read-only diagnostic only.
 
-Reads legacy .env and config/user-config.json, converts them to
-the v5 encrypted user-config.json, and preserves originals as .bak.
+Use the supported m4b import-setup m4b-4.11 command for migration.
+The optional dry-run prints counts only and never modifies a configuration.
 
 Usage:
     python scripts/migrate_to_v5.py [--project-dir /path/to/money4band] [--dry-run]
@@ -229,6 +229,13 @@ def migrate(project_dir: str, *, dry_run: bool = False) -> bool:
 
     Returns True on success, False on failure.
     """
+    if not dry_run:
+        logger.error(
+            "Legacy migration is retired. Install v5 separately and use "
+            "m4b import-setup m4b-4.11 or the setup wizard."
+        )
+        return False
+
     root = Path(project_dir).resolve()
 
     # Load template
@@ -286,65 +293,16 @@ def migrate(project_dir: str, *, dry_run: bool = False) -> bool:
     for w in warnings:
         logger.warning("Validation: %s", w)
 
-    if dry_run:
-        print("\n--- DRY RUN: migrated config ---")
-        # Redact sensitive fields for display
-        import copy
-
-        display = copy.deepcopy(v5_config)
-        for app_data in display.get("apps", {}).values():
-            for key in ("password", "apikey", "token"):
-                if key in app_data and app_data[key]:
-                    app_data[key] = "***REDACTED***"
-        print(json.dumps(display, indent=2))
-        print(
-            f"\nEnabled apps: {sum(1 for a in v5_config['apps'].values() if a.get('enabled'))}"
-        )
-        print(f"Warnings: {len(warnings)}")
-        return True
-
-    # Backup originals
-    if env_path.is_file():
-        backup_file(env_path)
-    if user_config_path.is_file():
-        backup_file(user_config_path)
-
-    # Write v5 config (plaintext first)
-    user_config_path.parent.mkdir(parents=True, exist_ok=True)
-    with open(user_config_path, "w", encoding="utf-8") as fh:
-        json.dump(v5_config, fh, indent=2)
-    logger.info("Wrote v5 config to %s", user_config_path)
-
-    # Encrypt the config
-    try:
-        # Import crypto from the project
-        sys.path.insert(0, str(root))
-        from money4band.core.crypto import ensure_config_encrypted
-
-        ensure_config_encrypted(str(user_config_path))
-        logger.info("Encrypted config at %s", user_config_path)
-    except ImportError:
-        logger.warning(
-            "Could not import money4band.core.crypto - config saved as plaintext"
-        )
-    except Exception:
-        logger.exception("Encryption failed - config saved as plaintext")
-
-    enabled = sum(1 for a in v5_config["apps"].values() if a.get("enabled"))
-    print("\n[ok]  Migration complete!")
-    print(f"   Enabled apps: {enabled}")
-    print(f"   Config: {user_config_path}")
-    if warnings:
-        print(f"   [!]  {len(warnings)} warning(s) - check logs")
-    print("   Originals preserved as .bak files")
-    print("\n   Next: run 'm4b setup' to regenerate docker-compose.yaml and .env")
-
+    print("\n--- DRY RUN: legacy migration diagnostic ---")
+    enabled = sum(1 for app in v5_config["apps"].values() if app.get("enabled"))
+    print(f"Enabled apps: {enabled}")
+    print(f"Warnings: {len(warnings)}")
     return True
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Migrate Money4Band v4.x config to v5.0 encrypted format",
+        description="Retired legacy migration; read-only diagnostic only.",
     )
     parser.add_argument(
         "--project-dir",
